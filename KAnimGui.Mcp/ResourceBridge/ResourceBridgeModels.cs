@@ -23,3 +23,25 @@ public sealed record ResourceSearchResponse(
     string? ErrorMessage,
     int TotalMatches,
     IReadOnlyList<ResourceSummary> Resources);
+
+public sealed record ResourceReference(
+    string Name,
+    string? Type = null,
+    string? Id = null,
+    bool IncludeOffline = false);
+
+public sealed record ResourcePreviewResponse(
+    bool Succeeded,
+    string Name,
+    int Width,
+    int Height,
+    string? PngBase64,
+    string? ErrorMessage);
+
+public sealed record ResourceExportResponse(
+    bool Succeeded,
+    string Name,
+    string? PngPath,
+    string? AnimPath,
+    string? BuildPath,
+    string? ErrorMessage);
