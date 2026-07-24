@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "kanim-studio": {
+      "command": "KAnimGui.Mcp.exe",
+      "args": [],
+      "env": {
+        "KANIM_MCP_ALLOWED_ROOTS": "C:\\Users\\Administrator\\Documents;C:\\Users\\Administrator\\Desktop"
+      }
+    }
+  }
+}
