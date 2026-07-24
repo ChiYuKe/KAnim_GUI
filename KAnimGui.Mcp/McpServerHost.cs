@@ -15,7 +15,8 @@ internal static class McpServerHost
         builder.Services
             .AddKanimServices()
             .AddMcpServer()
-            .WithStdioServerTransport();
+            .WithStdioServerTransport()
+            .WithToolsFromAssembly(typeof(McpServerHost).Assembly);
 
         return builder.Build();
     }
