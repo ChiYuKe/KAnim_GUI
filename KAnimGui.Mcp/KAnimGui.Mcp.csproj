@@ -21,4 +21,8 @@
     <ProjectReference Include="..\KAnimGui.Infrastructure\KAnimGui.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="KAnimGui.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -12,3 +12,6 @@ For a stricter local integration, set `KANIM_MCP_ALLOWED_ROOTS` to a
 path-separator-delimited list of directories before launching the server. Input
 files and export directories must then remain inside those roots. A disk root
 is never accepted as an export directory.
+
+`mcp-server.example.json` shows the shape expected by MCP clients. Replace the
+executable path and allowed roots for the local machine before using it.

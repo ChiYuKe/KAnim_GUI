@@ -23,6 +23,7 @@
     <ProjectReference Include="..\KAnimGui.Core\KAnimGui.Core.csproj" />
     <ProjectReference Include="..\KAnimGui.Application\KAnimGui.Application.csproj" />
     <ProjectReference Include="..\KAnimGui.Infrastructure\KAnimGui.Infrastructure.csproj" />
+    <ProjectReference Include="..\KAnimGui.Mcp\KAnimGui.Mcp.csproj" />
   </ItemGroup>
 
 </Project>
