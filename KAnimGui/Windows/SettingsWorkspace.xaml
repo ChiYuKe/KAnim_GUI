@@ -166,6 +166,64 @@
                         </Grid>
                     </StackPanel>
                 </Border>
+
+                <Border
+                    Margin="0,16,0,0"
+                    Padding="20"
+                    Style="{StaticResource WorkspaceCardStyle}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon
+                                Width="20"
+                                Height="20"
+                                Margin="0,0,10,0"
+                                Foreground="{DynamicResource AccentBrush}"
+                                Kind="LinkVariant" />
+                            <TextBlock
+                                Style="{StaticResource SectionTitleText}"
+                                Text="MCP 服务" />
+                        </StackPanel>
+                        <TextBlock
+                            Margin="0,7,0,16"
+                            Style="{StaticResource SupportingText}"
+                            Text="为支持 MCP 的客户端生成 KAnim Studio 服务配置。修改后会自动保存。"
+                            TextWrapping="Wrap" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="104" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="McpServerPathTextBox"
+                                materialDesign:HintAssist.Hint="MCP 服务端程序路径（自动查找 KAnimGui.Mcp.exe）"
+                                Style="{StaticResource AppTextBoxStyle}"
+                                TextChanged="McpTextBox_TextChanged" />
+                            <Button
+                                Grid.Column="2"
+                                Click="BrowseMcpServerButton_Click"
+                                Content="浏览"
+                                Style="{StaticResource BrowseActionButton}" />
+                        </Grid>
+                        <TextBox
+                            x:Name="McpAllowedRootsTextBox"
+                            Margin="0,12,0,0"
+                            materialDesign:HintAssist.Hint="允许访问的目录（使用 ; 分隔）"
+                            Style="{StaticResource AppTextBoxStyle}"
+                            TextChanged="McpTextBox_TextChanged" />
+                        <TextBlock
+                            x:Name="McpConfigPathTextBlock"
+                            Margin="0,10,0,0"
+                            Style="{StaticResource SupportingText}"
+                            TextWrapping="Wrap" />
+                        <Button
+                            HorizontalAlignment="Right"
+                            Margin="0,14,0,0"
+                            Click="CopyMcpConfigButton_Click"
+                            Content="复制客户端配置"
+                            Style="{StaticResource DialogPrimaryButton}" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </Grid>

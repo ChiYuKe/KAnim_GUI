@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using KAnimGui.Presentation.Mcp;
 using KAnimGui.Presentation.Theme;
 
 namespace KAnimGui.Windows;
@@ -45,8 +46,12 @@ public partial class SettingsWorkspace : UserControl
         EnableTxtToBytesCheckBox.IsChecked = Properties.Default.EnableTxtToBytes;
         UseCustomKsePathCheckBox.IsChecked = Properties.Default.UseCustomKsePath;
         CustomKsePathTextBox.Text = Properties.Default.CustomKsePath;
+        McpServerPathTextBox.Text = Properties.Default.McpServerPath;
+        McpAllowedRootsTextBox.Text = Properties.Default.McpAllowedRoots;
+        McpConfigPathTextBlock.Text = $"客户端配置自动保存到：{McpConfigurationWriter.ConfigPath}";
         hasPendingTextChange = false;
         isLoaded = true;
+        McpConfigurationWriter.Save(Properties.Default.McpServerPath, Properties.Default.McpAllowedRoots);
     }
 
     public void CommitPendingChanges()
@@ -84,6 +89,16 @@ public partial class SettingsWorkspace : UserControl
 
     private void CustomKsePathTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        QueueTextAutoSave();
+    }
+
+    private void McpTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        QueueTextAutoSave();
+    }
+
+    private void QueueTextAutoSave()
+    {
         if (!isLoaded)
         {
             return;
@@ -112,7 +127,10 @@ public partial class SettingsWorkspace : UserControl
         Properties.Default.EnableTxtToBytes = EnableTxtToBytesCheckBox.IsChecked == true;
         Properties.Default.UseCustomKsePath = UseCustomKsePathCheckBox.IsChecked == true;
         Properties.Default.CustomKsePath = CustomKsePathTextBox.Text;
+        Properties.Default.McpServerPath = McpServerPathTextBox.Text;
+        Properties.Default.McpAllowedRoots = McpAllowedRootsTextBox.Text;
         Properties.Default.Save();
+        McpConfigurationWriter.Save(Properties.Default.McpServerPath, Properties.Default.McpAllowedRoots);
 
         if (notifyRuntime)
         {
@@ -130,6 +148,44 @@ public partial class SettingsWorkspace : UserControl
         if (owner is not null && dialog.ShowDialog(owner) == true)
         {
             CustomKsePathTextBox.Text = dialog.FileName;
+        }
+    }
+
+    private void BrowseMcpServerButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "MCP 服务端 (*.exe)|*.exe|所有文件 (*.*)|*.*"
+        };
+        Window? owner = Window.GetWindow(this);
+        if (owner is not null && dialog.ShowDialog(owner) == true)
+        {
+            McpServerPathTextBox.Text = dialog.FileName;
+        }
+    }
+
+    private void CopyMcpConfigButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!isLoaded)
+        {
+            return;
+        }
+
+        CommitPendingChanges();
+        try
+        {
+            Clipboard.SetText(McpConfigurationWriter.BuildJson(
+                Properties.Default.McpServerPath,
+                Properties.Default.McpAllowedRoots));
+            McpConfigPathTextBlock.Text = $"配置文件自动保存到：{McpConfigurationWriter.ConfigPath}（已复制）";
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidOperationException)
+        {
+            CustomMessageBox.Show(
+                Window.GetWindow(this),
+                $"复制 MCP 配置失败：{ex.Message}",
+                "MCP 配置",
+                MaterialDesignThemes.Wpf.PackIconKind.CloseCircle);
         }
     }
 }
