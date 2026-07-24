@@ -13,6 +13,7 @@ internal static class McpServerHost
         builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
 
         builder.Services
+            .AddKanimServices()
             .AddMcpServer()
             .WithStdioServerTransport();
 
