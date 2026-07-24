@@ -15,3 +15,5 @@ is never accepted as an export directory.
 
 `mcp-server.example.json` shows the shape expected by MCP clients. Replace the
 executable path and allowed roots for the local machine before using it.
+
+See `MCP.md` for the complete launch instructions and tool inventory.
