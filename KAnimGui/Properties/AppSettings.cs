@@ -68,6 +68,18 @@ internal sealed class Properties
         set => Set(value ?? string.Empty, next => values.CustomKsePath = next);
     }
 
+    public string McpServerPath
+    {
+        get => Get(() => values.McpServerPath);
+        set => Set(value ?? string.Empty, next => values.McpServerPath = next);
+    }
+
+    public string McpAllowedRoots
+    {
+        get => Get(() => values.McpAllowedRoots);
+        set => Set(value ?? string.Empty, next => values.McpAllowedRoots = next);
+    }
+
     public bool NoSuccessPopup
     {
         get => Get(() => values.NoSuccessPopup);
@@ -352,6 +364,15 @@ internal sealed class Properties
         }
     }
 
+    private static string DefaultMcpAllowedRoots() =>
+        string.Join(
+            Path.PathSeparator.ToString(),
+            new[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                Environment.GetFolderPath(Environment.SpecialFolder.Desktop)
+            }.Where(path => !string.IsNullOrWhiteSpace(path)));
+
     private sealed class SettingsData
     {
         public string Theme { get; set; } = nameof(AppTheme.Light);
@@ -359,6 +380,8 @@ internal sealed class Properties
         public bool EnableTxtToBytes { get; set; }
         public bool UseCustomKsePath { get; set; }
         public string CustomKsePath { get; set; } = string.Empty;
+        public string McpServerPath { get; set; } = string.Empty;
+        public string McpAllowedRoots { get; set; } = DefaultMcpAllowedRoots();
         public bool NoSuccessPopup { get; set; }
         public bool ShowGifExportCompletionNotification { get; set; } = true;
         public double GifExportPlaybackSpeed { get; set; } = 1;
