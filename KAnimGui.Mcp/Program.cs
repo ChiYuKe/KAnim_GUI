@@ -1,9 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+using KAnimGui.Mcp;
 using Microsoft.Extensions.Hosting;
 
-HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
-builder.Services
-    .AddMcpServer()
-    .WithStdioServerTransport();
-
-await builder.Build().RunAsync();
+await McpServerHost.Build(args).RunAsync();
