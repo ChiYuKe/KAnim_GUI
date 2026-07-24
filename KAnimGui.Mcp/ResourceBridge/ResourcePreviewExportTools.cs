@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using KAnimGui.Application.ResourceBridge;
+using KAnimGui.Mcp.Conversion;
 using ModelContextProtocol.Server;
 
 namespace KAnimGui.Mcp.ResourceBridge;
@@ -78,7 +79,7 @@ public sealed class ResourcePreviewExportTools
         BridgeResource resource = ResourceBridgeResolver.Resolve(snapshot, reference);
         string? normalizedOutput = string.IsNullOrWhiteSpace(outputDirectory)
             ? null
-            : Path.GetFullPath(outputDirectory);
+            : McpInputValidator.OutputDirectory(outputDirectory);
 
         try
         {

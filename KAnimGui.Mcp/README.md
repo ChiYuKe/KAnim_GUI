@@ -7,3 +7,8 @@ MCP clients launch this process over stdio.
 The server is being introduced in small, verifiable stages. The host keeps
 diagnostic logs on stderr so stdout remains reserved for MCP JSON-RPC messages.
 Tools are added in subsequent commits.
+
+For a stricter local integration, set `KANIM_MCP_ALLOWED_ROOTS` to a
+path-separator-delimited list of directories before launching the server. Input
+files and export directories must then remain inside those roots. A disk root
+is never accepted as an export directory.
