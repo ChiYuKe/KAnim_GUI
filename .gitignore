@@ -63,6 +63,9 @@ project.lock.json
 project.fragment.lock.json
 artifacts/
 
+# Local design mockups and exported concept assets
+design-concepts/
+
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt
 
