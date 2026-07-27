@@ -35,6 +35,25 @@ public sealed class KAnimTreeModelTests
         Assert.Equal(0, element.ElementIndex);
     }
 
+    [Fact]
+    public void Nodes_DisplayResourceNamesAlongsideFrameMetadata()
+    {
+        (KBuild build, KAnim anim) = CreateData();
+        var builder = new KAnimTreeModelBuilder();
+
+        var buildNode = Assert.Single(builder.Build(build, null, null));
+        var symbolNode = Assert.Single(buildNode.Children, node => node.Value is KSymbol symbol && symbol.Name == "body");
+        var buildFrame = Assert.Single(symbolNode.Children);
+        Assert.Contains("body", buildFrame.Title);
+        Assert.Contains("第 0 帧", buildFrame.Title);
+
+        var bank = Assert.Single(anim.Banks);
+        var animationFrame = Assert.Single(builder.BuildExpandedBank(bank, build, null));
+        Assert.Contains("idle", animationFrame.Title);
+        Assert.Contains("第 0 帧", animationFrame.Title);
+        Assert.Contains("body", animationFrame.Children[0].Title);
+    }
+
     private static (KBuild Build, KAnim Anim) CreateData()
     {
         var build = new KBuild { SymbolCount = 2, FrameCount = 2 };
