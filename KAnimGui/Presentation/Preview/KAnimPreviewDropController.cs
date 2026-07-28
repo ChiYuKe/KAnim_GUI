@@ -13,7 +13,6 @@ public sealed class KAnimPreviewDropController
     private readonly Card card;
     private readonly PackIcon uploadIcon;
     private readonly System.Windows.Controls.TextBlock hintText;
-    private readonly Brush defaultBackground;
     private readonly KAnimPreviewFileController fileController;
     private readonly Action<KAnimPreviewFileSelection> openCompleteSelection;
     private readonly Action reset;
@@ -23,7 +22,6 @@ public sealed class KAnimPreviewDropController
         Card card,
         PackIcon uploadIcon,
         System.Windows.Controls.TextBlock hintText,
-        Brush defaultBackground,
         KAnimPreviewFileController fileController,
         Action<KAnimPreviewFileSelection> openCompleteSelection,
         Action reset,
@@ -32,7 +30,6 @@ public sealed class KAnimPreviewDropController
         this.card = card ?? throw new ArgumentNullException(nameof(card));
         this.uploadIcon = uploadIcon ?? throw new ArgumentNullException(nameof(uploadIcon));
         this.hintText = hintText ?? throw new ArgumentNullException(nameof(hintText));
-        this.defaultBackground = defaultBackground ?? throw new ArgumentNullException(nameof(defaultBackground));
         this.fileController = fileController ?? throw new ArgumentNullException(nameof(fileController));
         this.openCompleteSelection = openCompleteSelection ?? throw new ArgumentNullException(nameof(openCompleteSelection));
         this.reset = reset ?? throw new ArgumentNullException(nameof(reset));
@@ -55,7 +52,10 @@ public sealed class KAnimPreviewDropController
 
     public void DragLeave()
     {
-        card.Background = defaultBackground;
+        // DropCard may have received a temporary drag highlight brush. Clear
+        // that local value so the card's dynamic theme style becomes active
+        // again after a theme switch.
+        card.ClearValue(System.Windows.Controls.Control.BackgroundProperty);
         uploadIcon.Kind = PackIconKind.FileUpload;
         hintText.Text = "拖放 .png、_anim、_build 文件到此处";
     }

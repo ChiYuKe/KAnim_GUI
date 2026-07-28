@@ -28,7 +28,13 @@ public sealed class KAnimPreviewWindowBinding
         Action setLightBackground,
         Action openSettings,
         Action close,
-        Action renderCurrentFrame)
+        Func<System.Windows.Point, ModifierKeys, bool> selectViewportPoint,
+        Func<System.Windows.Rect, ModifierKeys, bool> selectViewportRegion,
+        Action openPalette,
+        Action renderCurrentFrame,
+        Action? copyAnimationPalette = null,
+        Action? pasteAnimationPalette = null,
+        Func<bool>? canPasteAnimationPalette = null)
     {
         var search = Find<TextBox>("TreeSearchBox");
         var treeView = Find<TreeView>("BuildTreeView");
@@ -46,9 +52,22 @@ public sealed class KAnimPreviewWindowBinding
         var origin = Find<CheckBox>("ShowOriginCheckBox");
         var bounds = Find<CheckBox>("ShowBoundsCheckBox");
         var highlight = Find<CheckBox>("HighlightElementCheckBox");
+        var resetViewport = Find<Button>("ResetViewportButton");
+        var paletteButton = Find<Button>("OpenPaletteButton");
 
         search.TextChanged += (_, _) => tree.SetSearchText(search.Text);
         treeView.SelectedItemChanged += (_, _) => tree.HandleSelectedItemChanged();
+        treeView.AddHandler(TreeViewItem.PreviewMouseLeftButtonDownEvent,
+            new MouseButtonEventHandler((_, e) =>
+            {
+                if (e.OriginalSource is DependencyObject source &&
+                    FindAncestorTreeItem(source) is { } item &&
+                    !IsTreeExpanderClick(source) &&
+                    tree.HandleTreeItemPointerSelection(item, Keyboard.Modifiers))
+                {
+                    e.Handled = true;
+                }
+            }));
         treeView.AddHandler(TreeViewItem.PreviewMouseRightButtonDownEvent,
             new MouseButtonEventHandler(SelectTreeItemOnRightClick));
 
@@ -66,6 +85,20 @@ public sealed class KAnimPreviewWindowBinding
         previewSurface.DragEnter += (_, e) => drop.DragEnter(e);
         previewSurface.DragLeave += (_, _) => drop.DragLeave();
         previewSurface.Drop += (_, e) => drop.Drop(e);
+        viewport.ImageClicked += (_, e) => selectViewportPoint(e.ImagePoint, Keyboard.Modifiers);
+        viewport.ImageRegionSelected += (_, e) => selectViewportRegion(e.ImageRect, Keyboard.Modifiers);
+        bool viewportContextMenuTarget = false;
+        viewport.ImageRightClicked += (_, e) =>
+        {
+            viewportContextMenuTarget = selectViewportPoint(e.ImagePoint, Keyboard.Modifiers);
+        };
+        viewport.ContextMenuOpening += (_, e) =>
+        {
+            if (!viewportContextMenuTarget)
+            {
+                e.Handled = true;
+            }
+        };
 
         frameList.SelectionChanged += (_, _) => playback.OnFrameListSelectionChanged(frameList.SelectedItem);
         elementList.SelectionChanged += (_, _) => playback.OnElementListSelectionChanged(elementList.SelectedItem);
@@ -95,7 +128,22 @@ public sealed class KAnimPreviewWindowBinding
                 Properties.Default.PreviewPlayPauseShortcut,
                 new PreviewShortcut(Key.Space, ModifierKeys.None));
 
-            if (resetViewShortcut.Matches(e))
+            ModifierKeys paletteModifiers = e.KeyboardDevice.Modifiers;
+            if (paletteModifiers == (ModifierKeys.Control | ModifierKeys.Shift) &&
+                e.Key == Key.C &&
+                copyAnimationPalette is not null)
+            {
+                copyAnimationPalette();
+                e.Handled = true;
+            }
+            else if (paletteModifiers == (ModifierKeys.Control | ModifierKeys.Shift) &&
+                e.Key == Key.V &&
+                pasteAnimationPalette is not null)
+            {
+                pasteAnimationPalette();
+                e.Handled = true;
+            }
+            else if (resetViewShortcut.Matches(e))
             {
                 viewport.ResetTransform();
                 viewport.Focus();
@@ -118,6 +166,12 @@ public sealed class KAnimPreviewWindowBinding
         bounds.Unchecked += (_, _) => renderCurrentFrame();
         highlight.Checked += (_, _) => renderCurrentFrame();
         highlight.Unchecked += (_, _) => renderCurrentFrame();
+        resetViewport.Click += (_, _) =>
+        {
+            viewport.ResetTransform();
+            viewport.Focus();
+        };
+        paletteButton.Click += (_, _) => openPalette();
 
         Find<MenuItem>("MenuOpen").Click += (_, _) =>
         {
@@ -143,8 +197,38 @@ public sealed class KAnimPreviewWindowBinding
         Find<MenuItem>("MenuSettings").Click += (_, _) => openSettings();
         if (treeView.Resources["TreeViewItemContextMenu"] is ContextMenu contextMenu)
         {
+            viewport.ContextMenu = contextMenu;
+            contextMenu.Opened += (_, e) =>
+            {
+                if (contextMenu.PlacementTarget is TreeViewItem item)
+                {
+                    item.IsSelected = true;
+                }
+                else if (ReferenceEquals(contextMenu.PlacementTarget, viewport) &&
+                    !viewportContextMenuTarget)
+                {
+                    e.Handled = true;
+                }
+
+                viewportContextMenuTarget = false;
+            };
             ((MenuItem)contextMenu.Items[0]).Click += (_, _) => commands.ExportSelectedImage();
             ((MenuItem)contextMenu.Items[1]).Click += (_, _) => commands.ReplaceSelectedImage();
+            if (contextMenu.Items.Count > 4)
+            {
+                MenuItem copyPalette = (MenuItem)contextMenu.Items[3];
+                MenuItem pastePalette = (MenuItem)contextMenu.Items[4];
+                copyPalette.IsEnabled = false;
+                pastePalette.IsEnabled = false;
+                copyPalette.Click += (_, _) => copyAnimationPalette?.Invoke();
+                pastePalette.Click += (_, _) => pasteAnimationPalette?.Invoke();
+                contextMenu.Opened += (_, _) =>
+                {
+                    bool isAnimation = tree.GetSelectedValue() is KanimLib.KAnimBank;
+                    copyPalette.IsEnabled = isAnimation;
+                    pastePalette.IsEnabled = isAnimation && (canPasteAnimationPalette?.Invoke() ?? false);
+                };
+            }
         }
     }
 
@@ -153,14 +237,58 @@ public sealed class KAnimPreviewWindowBinding
 
     private static void SelectTreeItemOnRightClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is TreeView tree && e.OriginalSource is DependencyObject source)
+        if (sender is TreeView && e.OriginalSource is DependencyObject source)
         {
-            var item = ItemsControl.ContainerFromElement(tree, source) as TreeViewItem;
-            if (item != null)
+            TreeViewItem? item = FindAncestorTreeItem(source);
+            if (item is not null)
             {
                 item.IsSelected = true;
             }
         }
+    }
+
+    private static TreeViewItem? FindAncestorTreeItem(DependencyObject source)
+    {
+        DependencyObject? current = source;
+        while (current is not null)
+        {
+            if (current is TreeViewItem item)
+            {
+                return item;
+            }
+
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+
+    private static bool IsTreeExpanderClick(DependencyObject source)
+    {
+        DependencyObject? current = source;
+        while (current is not null)
+        {
+            if (current is TreeViewItem)
+            {
+                return false;
+            }
+
+            // MaterialDesign's TreeViewItem template uses a ToggleButton for
+            // the disclosure arrow. Let that click reach the default WPF
+            // expand/collapse logic instead of treating it as a selection.
+            if (current is ButtonBase)
+            {
+                return true;
+            }
+
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return false;
     }
 
     private static bool IsTextInputFocused() =>

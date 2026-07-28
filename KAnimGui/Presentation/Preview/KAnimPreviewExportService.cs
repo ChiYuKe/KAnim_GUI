@@ -40,13 +40,15 @@ public sealed class KAnimPreviewExportService
         {
             KFrame selectedFrame => selectedFrame,
             KSymbol symbol when symbol.Frames.Count > 0 => symbol.Frames[0],
+            KAnimElement element when package.Build is not null =>
+                KAnimBuildResolver.ResolveFrame(package.Build, element),
             _ => null
         };
 
         if (frame is null)
         {
             region = null;
-            error = selectedObject is KBuild
+            error = selectedObject is KBuild or KAnim or KAnimBank or KAnimFrame
                 ? "导出整张贴图不支持（建议导出 Symbol 或 Frame）"
                 : "请选择一个 Frame 或 Symbol 节点";
             return false;

@@ -3,6 +3,9 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Xml;
+using System.Xml.Linq;
 using KAnimGui.Application.Conversion;
 using KAnimGui.Application.Platform;
 using KAnimGui.Core;
@@ -42,6 +45,10 @@ public sealed class MainWindowController : IDisposable
     private readonly TextBox scmlLog;
     private readonly TextBlock statusText;
     private readonly Button pinButton;
+    private readonly Image kanimSummaryPreviewImage;
+    private readonly StackPanel kanimSummaryPreviewPlaceholder;
+    private readonly Image scmlSummaryPreviewImage;
+    private readonly StackPanel scmlSummaryPreviewPlaceholder;
 
     public MainWindowController(
         Window owner,
@@ -71,6 +78,10 @@ public sealed class MainWindowController : IDisposable
         scmlLog = Find<TextBox>("ScmlLogTextBox");
         statusText = Find<TextBlock>("StatusText");
         pinButton = Find<Button>("PinButton");
+        kanimSummaryPreviewImage = Find<Image>("KanimSummaryPreviewImage");
+        kanimSummaryPreviewPlaceholder = Find<StackPanel>("KanimSummaryPreviewPlaceholder");
+        scmlSummaryPreviewImage = Find<Image>("ScmlSummaryPreviewImage");
+        scmlSummaryPreviewPlaceholder = Find<StackPanel>("ScmlSummaryPreviewPlaceholder");
 
         root.DataContext = conversionViewModel;
         conversionViewModel.KanimLog.CollectionChanged += (_, _) =>
@@ -204,6 +215,12 @@ public sealed class MainWindowController : IDisposable
 
         try
         {
+            if (previewWorkspace.HasLoadedFiles(png, build, anim))
+            {
+                statusText.Text = "状态：预览器已加载当前 KAnim";
+                return;
+            }
+
             previewWorkspace.OpenFiles(png, build, anim);
             conversionViewModel.AppendKanimMessage($"已在预览器打开: {Path.GetFileNameWithoutExtension(png)}");
             statusText.Text = "状态：预览器已加载当前 KAnim";
@@ -266,18 +283,154 @@ public sealed class MainWindowController : IDisposable
         }
 
         SetDefaultOutputDirectory();
+        UpdateKanimSummaryPreview();
+        UpdateScmlSummaryPreview();
         kanimLog.FontFamily = new System.Windows.Media.FontFamily("Consolas");
         kanimLog.FontSize = 12;
     }
 
     private void ConversionViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(ConversionWorkspaceViewModel.PngPath)
+            or nameof(ConversionWorkspaceViewModel.AnimPath)
+            or nameof(ConversionWorkspaceViewModel.BuildPath))
+        {
+            UpdateKanimSummaryPreview();
+        }
+
+        if (args.PropertyName == nameof(ConversionWorkspaceViewModel.ScmlPath))
+        {
+            UpdateScmlSummaryPreview();
+        }
+
         if (args.PropertyName is nameof(ConversionWorkspaceViewModel.KanimStatus) or nameof(ConversionWorkspaceViewModel.ScmlStatus))
         {
             statusText.Text = args.PropertyName == nameof(ConversionWorkspaceViewModel.KanimStatus)
                 ? conversionViewModel.KanimStatus
                 : conversionViewModel.ScmlStatus;
         }
+    }
+
+    private void UpdateKanimSummaryPreview()
+    {
+        string path = conversionViewModel.PngPath?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(path) || !fileSystem.FileExists(path))
+        {
+            SetKanimSummaryPreviewPlaceholder();
+            return;
+        }
+
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
+            bitmap.DecodePixelWidth = 420;
+            bitmap.EndInit();
+            bitmap.Freeze();
+
+            kanimSummaryPreviewImage.Source = bitmap;
+            kanimSummaryPreviewImage.Visibility = Visibility.Visible;
+            kanimSummaryPreviewPlaceholder.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception)
+        {
+            SetKanimSummaryPreviewPlaceholder();
+        }
+    }
+
+    private void SetKanimSummaryPreviewPlaceholder()
+    {
+        kanimSummaryPreviewImage.Source = null;
+        kanimSummaryPreviewImage.Visibility = Visibility.Collapsed;
+        kanimSummaryPreviewPlaceholder.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateScmlSummaryPreview()
+    {
+        string path = conversionViewModel.ScmlPath?.Trim() ?? string.Empty;
+        string? previewPath = TryFindScmlPreviewImage(path);
+        if (previewPath is null)
+        {
+            SetScmlSummaryPreviewPlaceholder();
+            return;
+        }
+
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.UriSource = new Uri(Path.GetFullPath(previewPath), UriKind.Absolute);
+            bitmap.DecodePixelWidth = 420;
+            bitmap.EndInit();
+            bitmap.Freeze();
+
+            scmlSummaryPreviewImage.Source = bitmap;
+            scmlSummaryPreviewImage.Visibility = Visibility.Visible;
+            scmlSummaryPreviewPlaceholder.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception)
+        {
+            SetScmlSummaryPreviewPlaceholder();
+        }
+    }
+
+    private string? TryFindScmlPreviewImage(string scmlPath)
+    {
+        if (string.IsNullOrWhiteSpace(scmlPath) ||
+            !fileSystem.FileExists(scmlPath) ||
+            !scmlPath.EndsWith(".scml", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        try
+        {
+            string directory = Path.GetDirectoryName(Path.GetFullPath(scmlPath)) ?? string.Empty;
+            var settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                IgnoreComments = true,
+                IgnoreWhitespace = true
+            };
+            using XmlReader reader = XmlReader.Create(scmlPath, settings);
+            XDocument document = XDocument.Load(reader);
+            var referencedImages = document
+                .Descendants("file")
+                .Select(file => new
+                {
+                    Path = Path.GetFullPath(Path.Combine(directory, (string?)file.Attribute("name") ?? string.Empty)),
+                    Width = (int?)file.Attribute("width") ?? 0,
+                    Height = (int?)file.Attribute("height") ?? 0
+                })
+                .Where(item => item.Width > 0 && item.Height > 0 && fileSystem.FileExists(item.Path))
+                .OrderByDescending(item => (long)item.Width * item.Height)
+                .Select(item => item.Path)
+                .FirstOrDefault();
+            if (!string.IsNullOrEmpty(referencedImages))
+            {
+                return referencedImages;
+            }
+
+            return Directory
+                .EnumerateFiles(directory, "*.png", SearchOption.TopDirectoryOnly)
+                .OrderByDescending(file => new FileInfo(file).Length)
+                .FirstOrDefault();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private void SetScmlSummaryPreviewPlaceholder()
+    {
+        scmlSummaryPreviewImage.Source = null;
+        scmlSummaryPreviewImage.Visibility = Visibility.Collapsed;
+        scmlSummaryPreviewPlaceholder.Visibility = Visibility.Visible;
     }
 
     private void OnDragOver(object sender, DragEventArgs e)

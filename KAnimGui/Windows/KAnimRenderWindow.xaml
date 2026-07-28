@@ -62,6 +62,30 @@
             <Setter Property="Padding" Value="0" />
         </Style>
 
+        <Style x:Key="PreviewViewportToolButton" TargetType="Button" BasedOn="{StaticResource AppButtonBase}">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="MinWidth" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Margin" Value="3" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PanelTitleBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Effect" Value="{StaticResource ButtonShadow}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SoftAccentBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="PreviewSectionTitleText" TargetType="TextBlock" BasedOn="{StaticResource SectionTitleText}">
             <Setter Property="FontSize" Value="16" />
         </Style>
@@ -83,7 +107,8 @@
         </Style>
 
         <Style x:Key="PreviewPanelCardStyle" TargetType="materialDesign:Card">
-            <Setter Property="Background" Value="{StaticResource PanelBackgroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PanelTitleBrush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Effect" Value="{StaticResource WorkspaceCardShadow}" />
@@ -184,7 +209,8 @@
 
         <Grid Margin="8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="330" MinWidth="280" />
+                <ColumnDefinition x:Name="PreviewTreeColumn" Width="330" MinWidth="240" MaxWidth="560" />
+                <ColumnDefinition Width="8" />
                 <ColumnDefinition Width="*" MinWidth="480" />
                 <ColumnDefinition Width="310" MinWidth="280" />
             </Grid.ColumnDefinitions>
@@ -229,6 +255,7 @@
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                         ScrollViewer.VerticalScrollBarVisibility="Auto"
                         Style="{StaticResource MaterialDesignTreeView}"
+                        ToolTip="Ctrl+点击可追加选择，Shift+点击可范围选择帧或元素"
                         VirtualizingPanel.IsVirtualizing="True"
                         VirtualizingPanel.VirtualizationMode="Recycling">
                         <TreeView.Resources>
@@ -246,6 +273,17 @@
                                     x:Name="ReplaceSelectedImageMenu"
                                     FontSize="14"
                                     Header="替换图片" />
+                                <Separator />
+                                <MenuItem
+                                    x:Name="CopyAnimationPaletteMenu"
+                                    FontSize="14"
+                                    Header="复制动画序列调色"
+                                    InputGestureText="Ctrl+Shift+C" />
+                                <MenuItem
+                                    x:Name="PasteAnimationPaletteMenu"
+                                    FontSize="14"
+                                    Header="粘贴到当前动画序列"
+                                    InputGestureText="Ctrl+Shift+V" />
                             </ContextMenu>
 
                             <Style BasedOn="{StaticResource {x:Type TreeViewItem}}" TargetType="TreeViewItem">
@@ -260,9 +298,32 @@
                 </DockPanel>
             </materialDesign:Card>
 
+            <GridSplitter
+                Grid.Column="1"
+                Width="8"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                Background="Transparent"
+                Cursor="SizeWE"
+                ResizeBehavior="PreviousAndNext"
+                ResizeDirection="Columns"
+                ShowsPreview="False"
+                ToolTip="拖动调整资源索引宽度">
+                <GridSplitter.Template>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Border Background="Transparent">
+                            <Border
+                                Width="1"
+                                HorizontalAlignment="Center"
+                                Background="{DynamicResource PanelBorderBrush}" />
+                        </Border>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
+
             <Border
                 x:Name="PreviewSurface"
-                Grid.Column="1"
+                Grid.Column="2"
                 Margin="0,0,10,0"
                 AllowDrop="True"
                 Background="{StaticResource PreviewBackgroundBrush}"
@@ -272,12 +333,35 @@
                 Effect="{StaticResource WorkspaceCardShadow}"
                 SnapsToDevicePixels="True"
                 UseLayoutRounding="True">
-                <preview:AnimationViewport
-                    x:Name="PreviewViewport"
-                    FocusVisualStyle="{x:Null}" />
+                <Grid>
+                    <preview:AnimationViewport
+                        x:Name="PreviewViewport"
+                        FocusVisualStyle="{x:Null}"
+                        ToolTip="Shift+拖动框选元素；Ctrl+Shift 可追加选择" />
+                    <StackPanel
+                        x:Name="ViewportToolBar"
+                        Margin="10"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Panel.ZIndex="10"
+                        Orientation="Horizontal">
+                        <Button
+                            x:Name="ResetViewportButton"
+                            Content="{materialDesign:PackIcon Kind=Restore}"
+                            FocusVisualStyle="{x:Null}"
+                            Style="{StaticResource PreviewViewportToolButton}"
+                            ToolTip="重置视图" />
+                        <Button
+                            x:Name="OpenPaletteButton"
+                            Content="{materialDesign:PackIcon Kind=PaletteOutline}"
+                            FocusVisualStyle="{x:Null}"
+                            Style="{StaticResource PreviewViewportToolButton}"
+                            ToolTip="打开调色板" />
+                    </StackPanel>
+                </Grid>
             </Border>
 
-            <Grid Grid.Column="2">
+            <Grid Grid.Column="3">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -291,6 +375,7 @@
                     Margin="0,0,0,10"
                     Padding="12"
                     AllowDrop="True"
+                    TextElement.Foreground="{DynamicResource PanelTitleBrush}"
                     Style="{StaticResource PreviewPanelCardStyle}">
                     <DockPanel>
                         <DockPanel
@@ -392,7 +477,9 @@
                                 <ListBox
                                     x:Name="ElementListBox"
                                     BorderThickness="0"
-                                    DisplayMemberPath="Title" />
+                                    DisplayMemberPath="Title"
+                                    SelectionMode="Extended"
+                                    ToolTip="Ctrl+点击或Shift选择多个元素" />
                             </TabItem>
                         </TabControl>
                     </DockPanel>

@@ -27,6 +27,12 @@ public sealed class KAnimPreviewFileController
     public bool HasAnyFile => selection.HasAnyFile;
     public bool IsComplete => selection.IsComplete;
 
+    public bool MatchesFiles(string textureFile, string buildFile, string animFile) =>
+        selection.IsComplete &&
+        IsSamePath(selection.TextureFile, textureFile) &&
+        IsSamePath(selection.BuildFile, buildFile) &&
+        IsSamePath(selection.AnimFile, animFile);
+
     public KAnimPreviewFileSelection SetFiles(IEnumerable<string> paths)
     {
         selection = KAnimPreviewFileSelection.Empty.AddFiles(paths);
@@ -94,5 +100,25 @@ public sealed class KAnimPreviewFileController
         }
 
         contentPanel.Children.Add(stack);
+    }
+
+    private static bool IsSamePath(string? left, string right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+        {
+            return false;
+        }
+
+        try
+        {
+            return string.Equals(
+                System.IO.Path.GetFullPath(left),
+                System.IO.Path.GetFullPath(right),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ArgumentException)
+        {
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

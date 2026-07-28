@@ -31,6 +31,10 @@ public partial class KAnimPreviewSettingsWindow : Window
         ShowOriginCheckBox.IsChecked = Properties.Default.PreviewShowOrigin;
         ShowBoundsCheckBox.IsChecked = Properties.Default.PreviewShowBounds;
         HighlightElementCheckBox.IsChecked = Properties.Default.PreviewHighlightElement;
+        ShowExportSuccessNotificationCheckBox.IsChecked =
+            Properties.Default.PreviewShowExportSuccessNotification;
+        ShowReplaceSuccessNotificationCheckBox.IsChecked =
+            Properties.Default.PreviewShowReplaceSuccessNotification;
         DarkBackgroundCheckBox.IsChecked = Properties.Default.PreviewDarkBackground;
     }
 
@@ -69,6 +73,8 @@ public partial class KAnimPreviewSettingsWindow : Window
         ShowOriginCheckBox.IsChecked = true;
         ShowBoundsCheckBox.IsChecked = false;
         HighlightElementCheckBox.IsChecked = true;
+        ShowExportSuccessNotificationCheckBox.IsChecked = true;
+        ShowReplaceSuccessNotificationCheckBox.IsChecked = true;
         DarkBackgroundCheckBox.IsChecked = false;
     }
 
@@ -87,6 +93,10 @@ public partial class KAnimPreviewSettingsWindow : Window
         Properties.Default.PreviewShowOrigin = ShowOriginCheckBox.IsChecked == true;
         Properties.Default.PreviewShowBounds = ShowBoundsCheckBox.IsChecked == true;
         Properties.Default.PreviewHighlightElement = HighlightElementCheckBox.IsChecked == true;
+        Properties.Default.PreviewShowExportSuccessNotification =
+            ShowExportSuccessNotificationCheckBox.IsChecked == true;
+        Properties.Default.PreviewShowReplaceSuccessNotification =
+            ShowReplaceSuccessNotificationCheckBox.IsChecked == true;
         Properties.Default.PreviewDarkBackground = DarkBackgroundCheckBox.IsChecked == true;
         Properties.Default.Save();
         DialogResult = true;

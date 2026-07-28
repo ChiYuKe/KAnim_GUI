@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using KanimLib;
 using KAnimGui.Core.Preview;
@@ -75,6 +76,8 @@ public sealed class KAnimPreviewPlaybackCoordinator : IDisposable
     public KAnimBank? CurrentBank => animationSession.CurrentBank;
     public int CurrentFrameIndex => animationSession.CurrentFrameIndex;
     public int SelectedElementIndex => animationSession.SelectedElementIndex;
+    public IReadOnlyCollection<int> SelectedElementIndices => animationSession.SelectedElementIndices;
+    public bool IsPlaying => isPlaying;
     public KAnimFrame? CurrentFrame =>
         CurrentBank is { } bank && CurrentFrameIndex >= 0 && CurrentFrameIndex < bank.Frames.Count
             ? bank.Frames[CurrentFrameIndex]
@@ -118,15 +121,66 @@ public sealed class KAnimPreviewPlaybackCoordinator : IDisposable
         renderCurrentFrame();
     }
 
-    public void SelectFrameAndElement(int frameIndex, int elementIndex)
+    public void SelectFrameAndElement(int frameIndex, int elementIndex, bool toggle = false)
     {
-        animationSession.SelectFrame(frameIndex);
-        animationSession.SelectElement(elementIndex);
+        bool sameFrame = animationSession.CurrentFrameIndex == frameIndex;
+        if (!toggle || !sameFrame)
+        {
+            animationSession.SelectFrame(frameIndex);
+        }
+
+        if (toggle)
+        {
+            animationSession.ToggleElement(elementIndex);
+        }
+        else
+        {
+            animationSession.SelectElement(elementIndex);
+        }
     }
 
     public void SelectElement(int elementIndex)
     {
         animationSession.SelectElement(elementIndex);
+    }
+
+    public void SelectElementFromViewport(int elementIndex, ModifierKeys modifiers = ModifierKeys.None)
+    {
+        if (CurrentFrame is not { } frame ||
+            elementIndex < 0 ||
+            elementIndex >= frame.Elements.Count)
+        {
+            return;
+        }
+
+        Stop();
+        if (modifiers.HasFlag(ModifierKeys.Control))
+        {
+            animationSession.ToggleElement(elementIndex);
+        }
+        else
+        {
+            animationSession.SelectElement(elementIndex);
+        }
+        isUpdatingFrameSelection = true;
+        try
+        {
+            elementListBox.SelectedItems.Clear();
+            foreach (int selectedIndex in animationSession.SelectedElementIndices)
+            {
+                if (selectedIndex >= 0 && selectedIndex < elementListBox.Items.Count)
+                {
+                    elementListBox.SelectedItems.Add(elementListBox.Items[selectedIndex]);
+                }
+            }
+        }
+        finally
+        {
+            isUpdatingFrameSelection = false;
+        }
+
+        updateParameterInfo(frame.Elements[elementIndex]);
+        renderCurrentFrame();
     }
 
     public void OnAnimationSelectionChanged()
@@ -220,14 +274,14 @@ public sealed class KAnimPreviewPlaybackCoordinator : IDisposable
             return;
         }
 
+        int[] selectedIndices = elementListBox.SelectedItems
+            .OfType<ElementListItem>()
+            .Select(value => value.Index)
+            .ToArray();
+        animationSession.SelectElements(selectedIndices);
         if (selectedItem is ElementListItem item)
         {
-            SelectElement(item.Index);
             updateParameterInfo(item.Element);
-        }
-        else
-        {
-            SelectElement(-1);
         }
 
         renderCurrentFrame();
@@ -250,6 +304,22 @@ public sealed class KAnimPreviewPlaybackCoordinator : IDisposable
         playbackController.SetPlaying(false);
         timer.Stop();
         clearCaches();
+        playPauseButton.Content = new MaterialDesignThemes.Wpf.PackIcon
+        {
+            Kind = MaterialDesignThemes.Wpf.PackIconKind.Play
+        };
+    }
+
+    public void Pause()
+    {
+        if (!isPlaying)
+        {
+            return;
+        }
+
+        isPlaying = false;
+        playbackController.SetPlaying(false);
+        timer.Stop();
         playPauseButton.Content = new MaterialDesignThemes.Wpf.PackIcon
         {
             Kind = MaterialDesignThemes.Wpf.PackIconKind.Play
@@ -415,9 +485,14 @@ public sealed class KAnimPreviewPlaybackCoordinator : IDisposable
                     element,
                     $"{index}: {GetElementDisplayName(element)}"))
                 .ToList();
-            elementListBox.SelectedIndex = SelectedElementIndex >= 0 && SelectedElementIndex < frame.Elements.Count
-                ? SelectedElementIndex
-                : -1;
+            elementListBox.SelectedItems.Clear();
+            foreach (int selectedIndex in animationSession.SelectedElementIndices)
+            {
+                if (selectedIndex >= 0 && selectedIndex < elementListBox.Items.Count)
+                {
+                    elementListBox.SelectedItems.Add(elementListBox.Items[selectedIndex]);
+                }
+            }
         }
         finally
         {
