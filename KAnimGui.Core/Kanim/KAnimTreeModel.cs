@@ -65,7 +65,7 @@ public sealed class KAnimTreeModelBuilder
                     KAnimTreeNodeKind.Symbol,
                     symbol,
                     children: symbol.Frames.Select(frame => new KAnimTreeNode(
-                        $"Frame {frame.Index}  {frame.SpriteWidth}x{frame.SpriteHeight}",
+                        BuildFrameTitle(symbol, frame),
                         KAnimTreeNodeKind.Frame,
                         frame)).ToList()))
                 .ToList();
@@ -132,7 +132,7 @@ public sealed class KAnimTreeModelBuilder
                 }
 
                 elements.Add(new KAnimTreeNode(
-                    $"{elementIndex}: {symbolName}  frame {element.FrameNumber}",
+                    $"{symbolName} · 第 {element.FrameNumber} 帧 · 元素 {elementIndex}",
                     KAnimTreeNodeKind.Element,
                     element,
                     bank,
@@ -141,7 +141,7 @@ public sealed class KAnimTreeModelBuilder
             }
 
             nodes.Add(new KAnimTreeNode(
-                $"Frame {frameIndex}  ({frame.Elements.Count} elements)",
+                BuildAnimationFrameTitle(bank, frameIndex, frame),
                 KAnimTreeNodeKind.AnimFrame,
                 frame,
                 bank,
@@ -150,6 +150,19 @@ public sealed class KAnimTreeModelBuilder
         }
 
         return nodes;
+    }
+
+    private static string BuildFrameTitle(KSymbol symbol, KFrame frame)
+    {
+        // KAnim does not store a separate name for each texture frame. The
+        // owning symbol is the meaningful resource name, while the frame
+        // index and dimensions keep duplicate frames distinguishable.
+        return $"{symbol.Name} · 第 {frame.Index} 帧 · {frame.SpriteWidth}×{frame.SpriteHeight}";
+    }
+
+    private static string BuildAnimationFrameTitle(KAnimBank bank, int frameIndex, KAnimFrame frame)
+    {
+        return $"{bank.Name} · 第 {frameIndex} 帧 · {frame.Elements.Count} 个元素";
     }
 
     private static bool ContainsMatchingElement(KAnimFrame frame, KBuild? build, string filter)

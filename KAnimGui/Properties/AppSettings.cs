@@ -92,6 +92,18 @@ internal sealed class Properties
         set => Set(value, next => values.ShowGifExportCompletionNotification = next);
     }
 
+    public bool PreviewShowExportSuccessNotification
+    {
+        get => Get(() => values.PreviewShowExportSuccessNotification);
+        set => Set(value, next => values.PreviewShowExportSuccessNotification = next);
+    }
+
+    public bool PreviewShowReplaceSuccessNotification
+    {
+        get => Get(() => values.PreviewShowReplaceSuccessNotification);
+        set => Set(value, next => values.PreviewShowReplaceSuccessNotification = next);
+    }
+
     public double GifExportPlaybackSpeed
     {
         get => Get(() => values.GifExportPlaybackSpeed);
@@ -168,6 +180,36 @@ internal sealed class Properties
     {
         get => Get(() => values.PreviewDarkBackground);
         set => Set(value, next => values.PreviewDarkBackground = next);
+    }
+
+    public string PreviewPaletteColor
+    {
+        get => Get(() => values.PreviewPaletteColor);
+        set => Set(value ?? "#FFFFFF", next => values.PreviewPaletteColor = next);
+    }
+
+    public double PreviewPaletteOpacity
+    {
+        get => Get(() => values.PreviewPaletteOpacity);
+        set => Set(value, next => values.PreviewPaletteOpacity = Math.Clamp(next, 0, 1));
+    }
+
+    public int PreviewPaletteBlendMode
+    {
+        get => Get(() => values.PreviewPaletteBlendMode);
+        set => Set(value, next => values.PreviewPaletteBlendMode = Math.Clamp(next, 0, 10));
+    }
+
+    public bool PreviewPaletteEnabled
+    {
+        get => Get(() => values.PreviewPaletteEnabled);
+        set => Set(value, next => values.PreviewPaletteEnabled = next);
+    }
+
+    public int PreviewPaletteScope
+    {
+        get => Get(() => values.PreviewPaletteScope);
+        set => Set(value, next => values.PreviewPaletteScope = Math.Clamp(next, 0, 4));
     }
 
     public void Save()
@@ -384,6 +426,8 @@ internal sealed class Properties
         public string McpAllowedRoots { get; set; } = DefaultMcpAllowedRoots();
         public bool NoSuccessPopup { get; set; }
         public bool ShowGifExportCompletionNotification { get; set; } = true;
+        public bool PreviewShowExportSuccessNotification { get; set; } = true;
+        public bool PreviewShowReplaceSuccessNotification { get; set; } = true;
         public double GifExportPlaybackSpeed { get; set; } = 1;
         public int GifExportWidth { get; set; } = 768;
         public int GifExportHeight { get; set; } = 768;
@@ -397,5 +441,10 @@ internal sealed class Properties
         public bool PreviewShowBounds { get; set; }
         public bool PreviewHighlightElement { get; set; } = true;
         public bool PreviewDarkBackground { get; set; }
+        public string PreviewPaletteColor { get; set; } = "#FFFFFF";
+        public double PreviewPaletteOpacity { get; set; } = 1;
+        public int PreviewPaletteBlendMode { get; set; }
+        public bool PreviewPaletteEnabled { get; set; }
+        public int PreviewPaletteScope { get; set; } = 4;
     }
 }

@@ -7,9 +7,13 @@ namespace KAnimGui.Core.Preview;
 /// </summary>
 public sealed class PreviewAnimationSession
 {
+    private readonly HashSet<int> selectedElementIndices = new();
+    private int primaryElementIndex = -1;
+
     public KAnimBank? CurrentBank { get; private set; }
     public int CurrentFrameIndex { get; private set; } = -1;
-    public int SelectedElementIndex { get; private set; } = -1;
+    public int SelectedElementIndex => primaryElementIndex;
+    public IReadOnlyCollection<int> SelectedElementIndices => selectedElementIndices;
 
     public KAnimFrame? CurrentFrame =>
         CurrentBank != null && CurrentFrameIndex >= 0 && CurrentFrameIndex < CurrentBank.Frames.Count
@@ -20,7 +24,7 @@ public sealed class PreviewAnimationSession
     {
         CurrentBank = null;
         CurrentFrameIndex = -1;
-        SelectedElementIndex = -1;
+        ClearElementSelection();
     }
 
     public void SelectBank(KAnimBank bank)
@@ -28,7 +32,7 @@ public sealed class PreviewAnimationSession
         ArgumentNullException.ThrowIfNull(bank);
         CurrentBank = bank;
         CurrentFrameIndex = bank.Frames.Count > 0 ? 0 : -1;
-        SelectedElementIndex = -1;
+        ClearElementSelection();
     }
 
     public bool SelectFrame(int frameIndex)
@@ -39,7 +43,7 @@ public sealed class PreviewAnimationSession
         }
 
         CurrentFrameIndex = Math.Clamp(frameIndex, 0, CurrentBank.Frames.Count - 1);
-        SelectedElementIndex = -1;
+        ClearElementSelection();
         return true;
     }
 
@@ -68,13 +72,59 @@ public sealed class PreviewAnimationSession
             CurrentFrameIndex += CurrentBank.Frames.Count;
         }
 
-        SelectedElementIndex = -1;
+        ClearElementSelection();
         return CurrentFrameIndex;
     }
 
     public void SelectElement(int elementIndex)
     {
-        SelectedElementIndex = elementIndex;
+        selectedElementIndices.Clear();
+        if (elementIndex >= 0)
+        {
+            selectedElementIndices.Add(elementIndex);
+        }
+
+        primaryElementIndex = elementIndex >= 0 ? elementIndex : -1;
+    }
+
+    public void ToggleElement(int elementIndex)
+    {
+        if (elementIndex < 0)
+        {
+            return;
+        }
+
+        if (!selectedElementIndices.Remove(elementIndex))
+        {
+            selectedElementIndices.Add(elementIndex);
+            primaryElementIndex = elementIndex;
+        }
+        else if (primaryElementIndex == elementIndex)
+        {
+            primaryElementIndex = selectedElementIndices.Count == 0
+                ? -1
+                : selectedElementIndices.First();
+        }
+    }
+
+    public void SelectElements(IEnumerable<int> elementIndices)
+    {
+        ArgumentNullException.ThrowIfNull(elementIndices);
+        selectedElementIndices.Clear();
+        foreach (int elementIndex in elementIndices.Where(index => index >= 0))
+        {
+            selectedElementIndices.Add(elementIndex);
+        }
+
+        primaryElementIndex = selectedElementIndices.Count == 0
+            ? -1
+            : selectedElementIndices.First();
+    }
+
+    public void ClearElementSelection()
+    {
+        selectedElementIndices.Clear();
+        primaryElementIndex = -1;
     }
 
     public static int GetPreferredBankIndex(IReadOnlyList<KAnimBank>? banks)
