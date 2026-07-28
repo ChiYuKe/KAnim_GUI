@@ -1,0 +1,308 @@
+<Window
+    x:Class="KAnimGui.Windows.KAnimPreviewPaletteWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    Title="调色板"
+    Width="420"
+    Height="710"
+    Background="{DynamicResource WorkspaceBackgroundBrush}"
+    FontFamily="{DynamicResource AppFontFamily}"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    TextElement.Foreground="{DynamicResource PanelTitleBrush}"
+    WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <LinearGradientBrush x:Key="HueSpectrumBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Offset="0" Color="#FFFF0000" />
+            <GradientStop Offset="0.17" Color="#FFFFFF00" />
+            <GradientStop Offset="0.33" Color="#FF00FF00" />
+            <GradientStop Offset="0.5" Color="#FF00FFFF" />
+            <GradientStop Offset="0.67" Color="#FF0000FF" />
+            <GradientStop Offset="0.83" Color="#FFFF00FF" />
+            <GradientStop Offset="1" Color="#FFFF0000" />
+        </LinearGradientBrush>
+    </Window.Resources>
+
+    <Border
+        Padding="20"
+        Background="{DynamicResource PanelBackgroundBrush}"
+        BorderBrush="{DynamicResource PanelBorderBrush}"
+        BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <DockPanel Margin="0,0,0,4">
+                <materialDesign:PackIcon
+                    Width="22"
+                    Height="22"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    Foreground="{DynamicResource AccentBrush}"
+                    Kind="PaletteOutline" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="18"
+                    FontWeight="SemiBold"
+                    Text="调色板" />
+            </DockPanel>
+            <TextBlock
+                Grid.Row="1"
+                Margin="0,0,0,16"
+                Foreground="{DynamicResource MutedTextBrush}"
+                Text="智能应用会自动继承 Build 颜色；动画修改默认创建序列覆盖，也可切换为仅当前帧。"
+                TextWrapping="Wrap" />
+
+            <Grid
+                x:Name="ColorPickerArea"
+                Grid.Row="2"
+                Height="190"
+                Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="24" />
+                </Grid.ColumnDefinitions>
+                <Grid
+                    x:Name="ColorField"
+                    Margin="0,0,14,0"
+                    Background="Transparent"
+                    MouseLeftButtonDown="ColorField_MouseLeftButtonDown"
+                    MouseLeftButtonUp="ColorField_MouseLeftButtonUp"
+                    MouseMove="ColorField_MouseMove">
+                    <Border x:Name="HueColorLayer" CornerRadius="4" />
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Offset="0" Color="#FFFFFFFF" />
+                                <GradientStop Offset="1" Color="#00FFFFFF" />
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Offset="0" Color="#00FFFFFF" />
+                                <GradientStop Offset="1" Color="#FF000000" />
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Canvas IsHitTestVisible="False">
+                        <Ellipse
+                            x:Name="ColorFieldThumb"
+                            Width="14"
+                            Height="14"
+                            Fill="Transparent"
+                            Stroke="White"
+                            StrokeThickness="2" />
+                    </Canvas>
+                </Grid>
+                <Canvas
+                    x:Name="HueBar"
+                    Grid.Column="1"
+                    Background="Transparent"
+                    MouseLeftButtonDown="HueBar_MouseLeftButtonDown"
+                    MouseLeftButtonUp="HueBar_MouseLeftButtonUp"
+                    MouseMove="HueBar_MouseMove">
+                    <Border
+                        Width="24"
+                        Height="190"
+                        Background="{StaticResource HueSpectrumBrush}"
+                        CornerRadius="4" />
+                    <Border
+                        x:Name="HueThumb"
+                        Width="30"
+                        Height="4"
+                        Background="White"
+                        BorderBrush="{DynamicResource PanelTitleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="2" />
+                </Canvas>
+            </Grid>
+
+            <Grid Grid.Row="3" Margin="0,0,0,14">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DockPanel>
+                    <Border
+                        x:Name="CustomColorPreview"
+                        Width="34"
+                        Height="34"
+                        Margin="0,0,10,0"
+                        BorderBrush="{DynamicResource PanelBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4" />
+                    <TextBox
+                        x:Name="HexColorTextBox"
+                        Width="150"
+                        VerticalContentAlignment="Center"
+                        TextChanged="CustomColorTextBox_TextChanged"
+                        ToolTip="#RRGGBB、#AARRGGBB、rgb() 或 rgba()" />
+                </DockPanel>
+                <StackPanel
+                    Grid.Row="1"
+                    Margin="0,8,0,0"
+                    Orientation="Horizontal">
+                    <TextBlock
+                        Margin="0,0,4,0"
+                        VerticalAlignment="Center"
+                        Foreground="{DynamicResource MutedTextBrush}"
+                        Text="R" />
+                    <TextBox
+                        x:Name="RedTextBox"
+                        Width="54"
+                        Margin="0,0,10,0"
+                        TextChanged="CustomColorTextBox_TextChanged"
+                        VerticalContentAlignment="Center" />
+                    <TextBlock
+                        Margin="0,0,4,0"
+                        VerticalAlignment="Center"
+                        Foreground="{DynamicResource MutedTextBrush}"
+                        Text="G" />
+                    <TextBox
+                        x:Name="GreenTextBox"
+                        Width="54"
+                        Margin="0,0,10,0"
+                        TextChanged="CustomColorTextBox_TextChanged"
+                        VerticalContentAlignment="Center" />
+                    <TextBlock
+                        Margin="0,0,4,0"
+                        VerticalAlignment="Center"
+                        Foreground="{DynamicResource MutedTextBrush}"
+                        Text="B" />
+                    <TextBox
+                        x:Name="BlueTextBox"
+                        Width="54"
+                        TextChanged="CustomColorTextBox_TextChanged"
+                        VerticalContentAlignment="Center" />
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="4" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{DynamicResource MutedTextBrush}"
+                    Text="模式" />
+                <ComboBox
+                    x:Name="PaletteBlendModeComboBox"
+                    Grid.Column="1"
+                    Margin="12,0,0,0"
+                    SelectionChanged="PaletteBlendModeComboBox_SelectionChanged"
+                    SelectedIndex="0"
+                    Style="{StaticResource AppCompactComboBoxStyle}">
+                    <ComboBoxItem Content="正常" />
+                    <ComboBoxItem Content="正片叠底" />
+                    <ComboBoxItem Content="滤色" />
+                    <ComboBoxItem Content="叠加" />
+                    <ComboBoxItem Content="强光" />
+                    <ComboBoxItem Content="柔光" />
+                    <ComboBoxItem Content="变暗" />
+                    <ComboBoxItem Content="变亮" />
+                    <ComboBoxItem Content="差值" />
+                    <ComboBoxItem Content="加色" />
+                    <ComboBoxItem Content="减色" />
+                </ComboBox>
+            </Grid>
+
+            <Grid Grid.Row="5" Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{DynamicResource MutedTextBrush}"
+                    Text="强度" />
+                <Slider
+                    x:Name="PaletteOpacitySlider"
+                    Grid.Column="1"
+                    Margin="12,0,10,0"
+                    Maximum="1"
+                    Minimum="0"
+                    SmallChange="0.05"
+                    TickFrequency="0.05"
+                    ValueChanged="PaletteOpacitySlider_ValueChanged"
+                    Value="1" />
+                <TextBlock
+                    x:Name="PaletteOpacityText"
+                    Grid.Column="2"
+                    Width="44"
+                    VerticalAlignment="Center"
+                    Foreground="{DynamicResource MutedTextBrush}"
+                    Text="100%" />
+            </Grid>
+
+            <Grid Grid.Row="6" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{DynamicResource MutedTextBrush}"
+                    Text="作用范围" />
+                <ComboBox
+                    x:Name="PaletteScopeComboBox"
+                    Grid.Column="1"
+                    Margin="12,0,0,0"
+                    SelectionChanged="PaletteScopeComboBox_SelectionChanged"
+                    Style="{StaticResource AppCompactComboBoxStyle}">
+                    <ComboBoxItem
+                        x:Name="PaletteGlobalScopeItem"
+                        Content="智能应用（推荐）"
+                        Tag="Smart" />
+                    <ComboBoxItem
+                        x:Name="PalettePreviewScopeItem"
+                        Content="整个预览"
+                        Tag="Global" />
+                    <ComboBoxItem
+                        x:Name="PaletteBuildScopeItem"
+                        Content="Build 资源（所有引用）"
+                        Tag="BuildFrame" />
+                    <ComboBoxItem
+                        x:Name="PaletteAnimationFrameScopeItem"
+                        Content="仅当前帧"
+                        Tag="AnimationFrame" />
+                    <ComboBoxItem
+                        x:Name="PaletteAnimationSequenceScopeItem"
+                        Content="整个动画序列"
+                        Tag="AnimationSequence" />
+                </ComboBox>
+            </Grid>
+
+            <DockPanel Grid.Row="7" Margin="0,0,0,10" VerticalAlignment="Top">
+                <CheckBox
+                    x:Name="PaletteEnabledCheckBox"
+                    VerticalAlignment="Center"
+                    Checked="PaletteEnabledCheckBox_Changed"
+                    Content="启用调色"
+                    Unchecked="PaletteEnabledCheckBox_Changed" />
+            </DockPanel>
+
+            <DockPanel Grid.Row="8" Margin="0,8,0,0" VerticalAlignment="Top">
+                <Button
+                    x:Name="PaletteResetButton"
+                    DockPanel.Dock="Right"
+                    Click="PaletteResetButton_Click"
+                    Content="重置"
+                    Style="{StaticResource CompactActionButton}" />
+            </DockPanel>
+        </Grid>
+    </Border>
+</Window>

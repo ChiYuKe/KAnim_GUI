@@ -36,6 +36,11 @@ public partial class KAnimRenderWindow : UserControl, IDisposable
     public void OpenFiles(string textureFile, string buildFile, string animFile) =>
         EnsureComposition().OpenFiles(textureFile, buildFile, animFile);
 
+    public bool HasLoadedFiles(string textureFile, string buildFile, string animFile) =>
+        composition?.HasLoadedFiles(textureFile, buildFile, animFile) == true;
+
+    public void SetWorkspaceActive(bool isActive) => composition?.SetWorkspaceActive(isActive);
+
     public void OpenFilesAndPlay(string textureFile, string buildFile, string animFile) =>
         EnsureComposition().OpenFilesAndPlay(textureFile, buildFile, animFile);
 

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Runtime.CompilerServices;
 using KAnimGui.Core.Collections;
 using KAnimGui.Core.Kanim;
 using KAnimGui.Core.Preview;
@@ -14,9 +15,59 @@ public readonly record struct PreviewRenderOptions(
     bool ShowOrigin,
     bool ShowBounds,
     bool HighlightElement,
-    int SelectedElementIndex)
+    int SelectedElementIndex,
+    PreviewColorAdjustment ColorAdjustment = default,
+    IReadOnlySet<int>? SelectedElementIndices = null,
+    IReadOnlyDictionary<KAnimElement, PreviewColorAdjustment>? ElementColorAdjustments = null)
 {
-    public bool HasInspectionOverlay => ShowOrigin || ShowBounds || (HighlightElement && SelectedElementIndex >= 0);
+    public bool HasSelectedElements => SelectedElementIndices is { Count: > 0 };
+    public bool HasElementColorAdjustments => ElementColorAdjustments is { Count: > 0 };
+
+    public bool HasInspectionOverlay => ShowOrigin || ShowBounds ||
+        (HighlightElement && (HasSelectedElements || SelectedElementIndex >= 0)) ||
+        (ColorAdjustment.Enabled &&
+            ColorAdjustment.Opacity > 0 &&
+            ColorAdjustment.Color.A > 0 &&
+            (ColorAdjustment.Target == PreviewColorAdjustmentTarget.AllElements ||
+                HasSelectedElements ||
+                SelectedElementIndex >= 0)) ||
+        HasElementColorAdjustments;
+
+    public bool IsElementSelected(int index) => HasSelectedElements
+        ? SelectedElementIndices!.Contains(index)
+        : index == SelectedElementIndex;
+
+    public bool ShouldAdjustElement(int index) =>
+        ColorAdjustment.Enabled &&
+        (ColorAdjustment.Target == PreviewColorAdjustmentTarget.AllElements || IsElementSelected(index));
+
+    public PreviewColorAdjustment GetElementColorAdjustment(KAnimElement element, int index)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (ColorAdjustment.Target == PreviewColorAdjustmentTarget.AllElements &&
+            ColorAdjustment.Enabled &&
+            ColorAdjustment.Opacity > 0 &&
+            ColorAdjustment.Color.A > 0)
+        {
+            return ColorAdjustment.Normalize();
+        }
+
+        return ElementColorAdjustments is not null &&
+            ElementColorAdjustments.TryGetValue(element, out PreviewColorAdjustment adjustment)
+            ? adjustment.Normalize()
+            : ShouldAdjustElement(index)
+                ? ColorAdjustment.Normalize()
+                : PreviewColorAdjustment.Disabled;
+    }
+
+    public string CacheKey =>
+        $"{ShowOrigin}:{ShowBounds}:{HighlightElement}:{SelectedElementIndex}:{ColorAdjustment.CacheKey}:" +
+        (HasSelectedElements ? string.Join(',', SelectedElementIndices!.OrderBy(index => index)) : "all") + ":" +
+        (HasElementColorAdjustments
+            ? string.Join(',', ElementColorAdjustments!
+                .OrderBy(pair => RuntimeHelpers.GetHashCode(pair.Key))
+                .Select(pair => $"{RuntimeHelpers.GetHashCode(pair.Key)}={pair.Value.CacheKey}"))
+            : "none");
 }
 
 public readonly record struct PreviewCanvasTransform(double OriginX, double OriginY);
@@ -30,6 +81,7 @@ public sealed class KAnimPreviewRenderService
     private const int MaxCachedAnimationFrames = 8;
     private const int MaxCachedElementImages = 256;
     private readonly BoundedLruCache<(KAnimBank Bank, int FrameIndex), BitmapSource> animationFrameCache = new(MaxCachedAnimationFrames);
+    private readonly BoundedLruCache<(KAnimBank Bank, int FrameIndex, string OptionsKey), BitmapSource> adjustedAnimationFrameCache = new(MaxCachedAnimationFrames);
     private readonly BoundedLruCache<KAnimBank, Rect> animationBoundsCache = new(MaxCachedAnimationFrames);
     private readonly BoundedLruCache<string, BitmapSource> elementImageCache = new(MaxCachedElementImages);
     private KAnimPackage? data;
@@ -56,18 +108,120 @@ public sealed class KAnimPreviewRenderService
             return cached;
         }
 
+        var adjustedCacheKey = (bank, frameIndex, options.CacheKey);
+        if (options.HasInspectionOverlay && adjustedAnimationFrameCache.TryGet(adjustedCacheKey, out var adjustedCached))
+        {
+            return adjustedCached;
+        }
+
         BitmapSource rendered = RenderAnimationFrame(bank.Frames[frameIndex], options);
         if (!options.HasInspectionOverlay)
         {
             animationFrameCache.Set(cacheKey, rendered);
         }
+        else
+        {
+            adjustedAnimationFrameCache.Set(adjustedCacheKey, rendered);
+        }
 
+        return rendered;
+    }
+
+    /// <summary>
+    /// Renders one animation element with its transform, opacity, and color
+    /// adjustment applied. The result is tightly cropped to the transformed
+    /// element and has a transparent background.
+    /// </summary>
+    public BitmapSource RenderAnimationElement(
+        KAnimElement element,
+        PreviewColorAdjustment colorAdjustment = default)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (data?.Texture is null || data.Build is null)
+        {
+            throw new InvalidOperationException("当前没有可用的动画或贴图。");
+        }
+
+        KFrame? buildFrame = KAnimBuildResolver.ResolveFrame(data.Build, element);
+        if (buildFrame is null)
+        {
+            throw new InvalidOperationException("未找到动画元素引用的 Build 帧。");
+        }
+
+        Rectangle sourceRect = buildFrame.GetTextureRectangle(
+            data.Texture.PixelWidth,
+            data.Texture.PixelHeight);
+        if (sourceRect.Width <= 0 || sourceRect.Height <= 0)
+        {
+            throw new InvalidOperationException("动画元素没有可导出的贴图区域。");
+        }
+
+        Rect localRect = GetBuildFrameLocalRect(buildFrame);
+        Matrix matrix = CreateExplorerElementMatrix(element, buildFrame);
+        if (!matrix.HasInverse)
+        {
+            throw new InvalidOperationException("动画元素的变换矩阵不可逆。");
+        }
+
+        var affine = new PreviewAffineTransform(
+            matrix.M11,
+            matrix.M12,
+            matrix.M21,
+            matrix.M22,
+            matrix.OffsetX,
+            matrix.OffsetY);
+        PreviewRect transformedBounds = PreviewGeometry.TransformBounds(
+            new PreviewRect(localRect.Left, localRect.Top, localRect.Width, localRect.Height),
+            affine);
+
+        double sourceScaleX = sourceRect.Width / Math.Abs(localRect.Width);
+        double sourceScaleY = sourceRect.Height / Math.Abs(localRect.Height);
+        double pixelScale = Math.Min(sourceScaleX, sourceScaleY);
+        if (double.IsNaN(pixelScale) || double.IsInfinity(pixelScale) || pixelScale <= 0)
+        {
+            pixelScale = 1;
+        }
+
+        const int padding = 2;
+        int width = Math.Max(1, (int)Math.Ceiling(transformedBounds.Width * pixelScale) + padding * 2);
+        int height = Math.Max(1, (int)Math.Ceiling(transformedBounds.Height * pixelScale) + padding * 2);
+        if (width > 8192 || height > 8192)
+        {
+            double limitScale = Math.Min(
+                8192.0 / Math.Max(1, width),
+                8192.0 / Math.Max(1, height));
+            pixelScale *= limitScale;
+            width = Math.Max(1, (int)Math.Ceiling(transformedBounds.Width * pixelScale) + padding * 2);
+            height = Math.Max(1, (int)Math.Ceiling(transformedBounds.Height * pixelScale) + padding * 2);
+        }
+
+        BitmapSource image = GetCachedElementImage(buildFrame, sourceRect, colorAdjustment.Normalize());
+        var visual = new DrawingVisual();
+        using (DrawingContext dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new TranslateTransform(
+                padding - transformedBounds.Left * pixelScale,
+                padding - transformedBounds.Top * pixelScale));
+            dc.PushTransform(new ScaleTransform(pixelScale, pixelScale));
+            dc.PushTransform(new MatrixTransform(matrix));
+            dc.PushOpacity(Math.Clamp(element.Alpha, 0, 1));
+            dc.DrawImage(image, localRect);
+            dc.Pop();
+            dc.Pop();
+            dc.Pop();
+            dc.Pop();
+        }
+
+        var rendered = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        rendered.Render(visual);
+        rendered.Freeze();
         return rendered;
     }
 
     public void ClearCaches()
     {
         animationFrameCache.Clear();
+        adjustedAnimationFrameCache.Clear();
         animationBoundsCache.Clear();
         elementImageCache.Clear();
     }
@@ -83,6 +237,174 @@ public sealed class KAnimPreviewRenderService
         return new PreviewCanvasTransform(
             center - (contentBounds.Left + contentBounds.Width / 2.0) * scale,
             center - (contentBounds.Top + contentBounds.Height / 2.0) * scale);
+    }
+
+    /// <summary>
+    /// Returns the transformed axis-aligned bounds of an animation element in
+    /// the rendered 768x768 canvas coordinate system.
+    /// </summary>
+    public Rect? GetAnimationElementBounds(KAnimBank bank, int frameIndex, int elementIndex)
+    {
+        ArgumentNullException.ThrowIfNull(bank);
+        if (data?.Build is null ||
+            frameIndex < 0 ||
+            frameIndex >= bank.Frames.Count ||
+            elementIndex < 0 ||
+            elementIndex >= bank.Frames[frameIndex].Elements.Count)
+        {
+            return null;
+        }
+
+        Rect worldBounds = CalculateElementBounds(bank.Frames[frameIndex].Elements[elementIndex]);
+        if (worldBounds == Rect.Empty)
+        {
+            return null;
+        }
+
+        Rect contentBounds = GetAnimationContentBounds(bank);
+        double scale = PreviewGeometry.CalculateAnimationScale(
+            new PreviewRect(contentBounds.Left, contentBounds.Top, contentBounds.Width, contentBounds.Height),
+            AnimationCanvasSize);
+        PreviewCanvasTransform canvasTransform = GetCanvasTransform(bank);
+        return new Rect(
+            canvasTransform.OriginX + worldBounds.Left * scale,
+            canvasTransform.OriginY + worldBounds.Top * scale,
+            worldBounds.Width * scale,
+            worldBounds.Height * scale);
+    }
+
+    /// <summary>
+    /// Finds all elements whose transformed bounds intersect a marquee in the
+    /// rendered 768x768 canvas coordinate system.
+    /// </summary>
+    public IReadOnlyList<int> GetAnimationElementsInRect(
+        KAnimBank bank,
+        int frameIndex,
+        Rect canvasRect)
+    {
+        ArgumentNullException.ThrowIfNull(bank);
+        Rect normalized = new(
+            Math.Min(canvasRect.Left, canvasRect.Right),
+            Math.Min(canvasRect.Top, canvasRect.Bottom),
+            Math.Abs(canvasRect.Width),
+            Math.Abs(canvasRect.Height));
+        var result = new List<int>();
+        if (normalized.Width <= 0 || normalized.Height <= 0)
+        {
+            return result;
+        }
+
+        if (frameIndex < 0 || frameIndex >= bank.Frames.Count)
+        {
+            return result;
+        }
+
+        for (int elementIndex = 0; elementIndex < bank.Frames[frameIndex].Elements.Count; elementIndex++)
+        {
+            Rect? bounds = GetAnimationElementBounds(bank, frameIndex, elementIndex);
+            if (bounds is { } elementBounds && elementBounds.IntersectsWith(normalized))
+            {
+                result.Add(elementIndex);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Finds the build frame whose atlas region contains the supplied texture pixel.
+    /// </summary>
+    public KFrame? HitTestTextureFrame(Point texturePoint)
+    {
+        if (data?.Texture is null || data.Build is null)
+        {
+            return null;
+        }
+
+        int textureWidth = data.Texture.PixelWidth;
+        int textureHeight = data.Texture.PixelHeight;
+        foreach (KSymbol symbol in data.Build.Symbols)
+        {
+            foreach (KFrame frame in symbol.Frames)
+            {
+                Rectangle region = frame.GetTextureRectangle(textureWidth, textureHeight);
+                if (texturePoint.X >= region.Left &&
+                    texturePoint.X < region.Right &&
+                    texturePoint.Y >= region.Top &&
+                    texturePoint.Y < region.Bottom)
+                {
+                    return frame;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Finds the topmost visible animation element under a point on the rendered
+    /// 768x768 animation canvas.
+    /// </summary>
+    public int HitTestAnimationElement(KAnimBank bank, int frameIndex, Point canvasPoint)
+    {
+        ArgumentNullException.ThrowIfNull(bank);
+        if (data?.Texture is null ||
+            data.Build is null ||
+            frameIndex < 0 ||
+            frameIndex >= bank.Frames.Count)
+        {
+            return -1;
+        }
+
+        KAnimFrame animationFrame = bank.Frames[frameIndex];
+        PreviewCanvasTransform canvasTransform = GetCanvasTransform(bank);
+        Rect contentBounds = GetAnimationContentBounds(bank);
+        double scale = PreviewGeometry.CalculateAnimationScale(
+            new PreviewRect(contentBounds.Left, contentBounds.Top, contentBounds.Width, contentBounds.Height),
+            AnimationCanvasSize);
+        var animationPoint = new Point(
+            (canvasPoint.X - canvasTransform.OriginX) / scale,
+            (canvasPoint.Y - canvasTransform.OriginY) / scale);
+
+        // The renderer draws from the last element down to index zero, so index
+        // zero is the topmost item and must win when elements overlap.
+        for (int elementIndex = 0; elementIndex < animationFrame.Elements.Count; elementIndex++)
+        {
+            KAnimElement element = animationFrame.Elements[elementIndex];
+            if (element.Alpha <= 0)
+            {
+                continue;
+            }
+
+            KFrame? buildFrame = KAnimBuildResolver.ResolveFrame(data.Build, element);
+            if (buildFrame is null)
+            {
+                continue;
+            }
+
+            Rectangle sourceRect = buildFrame.GetTextureRectangle(
+                data.Texture.PixelWidth,
+                data.Texture.PixelHeight);
+            if (sourceRect.Width <= 0 || sourceRect.Height <= 0)
+            {
+                continue;
+            }
+
+            Matrix matrix = CreateExplorerElementMatrix(element, buildFrame);
+            if (!matrix.HasInverse)
+            {
+                continue;
+            }
+
+            matrix.Invert();
+            Point localPoint = matrix.Transform(animationPoint);
+            if (GetBuildFrameLocalRect(buildFrame).Contains(localPoint))
+            {
+                return elementIndex;
+            }
+        }
+
+        return -1;
     }
 
     private BitmapSource RenderAnimationFrame(KAnimFrame animFrame, PreviewRenderOptions options)
@@ -106,7 +428,13 @@ public sealed class KAnimPreviewRenderService
 
             for (int i = animFrame.Elements.Count - 1; i >= 0; i--)
             {
-                DrawAnimationElement(dc, animFrame.Elements[i], offsetX, offsetY, scale);
+                DrawAnimationElement(
+                    dc,
+                    animFrame.Elements[i],
+                    offsetX,
+                    offsetY,
+                    scale,
+                    options.GetElementColorAdjustment(animFrame.Elements[i], i));
             }
 
             if (options.HasInspectionOverlay)
@@ -188,7 +516,13 @@ public sealed class KAnimPreviewRenderService
         return new Rect(new Point(left, top), new Point(right, bottom));
     }
 
-    private void DrawAnimationElement(DrawingContext dc, KAnimElement element, double offsetX, double offsetY, double scale)
+    private void DrawAnimationElement(
+        DrawingContext dc,
+        KAnimElement element,
+        double offsetX,
+        double offsetY,
+        double scale,
+        PreviewColorAdjustment colorAdjustment)
     {
         if (data?.Texture == null || data.Build == null)
         {
@@ -207,7 +541,7 @@ public sealed class KAnimPreviewRenderService
             return;
         }
 
-        var cropped = GetCachedElementImage(buildFrame, sourceRect);
+        var cropped = GetCachedElementImage(buildFrame, sourceRect, colorAdjustment);
         var destination = GetBuildFrameLocalRect(buildFrame);
         dc.PushTransform(new TranslateTransform(offsetX, offsetY));
         dc.PushTransform(new ScaleTransform(scale, scale));
@@ -249,7 +583,17 @@ public sealed class KAnimPreviewRenderService
             dc.DrawEllipse(Brushes.Transparent, axisPen, new Point(0, 0), 5 / scale, 5 / scale);
         }
 
-        if (options.HighlightElement &&
+        if (options.HighlightElement && options.HasSelectedElements)
+        {
+            foreach (int index in options.SelectedElementIndices!)
+            {
+                if (index >= 0 && index < animFrame.Elements.Count)
+                {
+                    DrawElementHighlight(dc, animFrame.Elements[index], scale);
+                }
+            }
+        }
+        else if (options.HighlightElement &&
             options.SelectedElementIndex >= 0 &&
             options.SelectedElementIndex < animFrame.Elements.Count)
         {
@@ -307,14 +651,17 @@ public sealed class KAnimPreviewRenderService
             transform.OffsetY);
     }
 
-    private BitmapSource GetCachedElementImage(KFrame frame, Rectangle sourceRect)
+    private BitmapSource GetCachedElementImage(
+        KFrame frame,
+        Rectangle sourceRect,
+        PreviewColorAdjustment colorAdjustment)
     {
         if (data?.Texture == null)
         {
             throw new InvalidOperationException("Texture is not loaded.");
         }
 
-        var cacheKey = $"{frame.Parent.Hash}:{frame.Index}:{sourceRect.X}:{sourceRect.Y}:{sourceRect.Width}:{sourceRect.Height}";
+        var cacheKey = $"{frame.Parent.Hash}:{frame.Index}:{sourceRect.X}:{sourceRect.Y}:{sourceRect.Width}:{sourceRect.Height}:{colorAdjustment.CacheKey}";
         if (elementImageCache.TryGet(cacheKey, out var cached))
         {
             return cached;
@@ -322,7 +669,8 @@ public sealed class KAnimPreviewRenderService
 
         var cropped = new CroppedBitmap(data.Texture, new Int32Rect(sourceRect.X, sourceRect.Y, sourceRect.Width, sourceRect.Height));
         cropped.Freeze();
-        elementImageCache.Set(cacheKey, cropped);
-        return cropped;
+        BitmapSource adjusted = KAnimPreviewColorAdjustmentService.Apply(cropped, colorAdjustment);
+        elementImageCache.Set(cacheKey, adjusted);
+        return adjusted;
     }
 }

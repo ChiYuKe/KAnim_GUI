@@ -37,10 +37,15 @@ public sealed class AnimationViewport : Grid
     private readonly Canvas surface;
     private readonly PreviewGridLayer gridLayer;
     private readonly Image image;
+    private readonly Canvas selectionLayer;
+    private readonly Border selectionMarquee;
     private readonly ScaleTransform fitTransform;
     private readonly ScaleTransform zoomTransform;
     private readonly TranslateTransform translateTransform;
     private bool isPanning;
+    private bool isBoxSelecting;
+    private bool isPointerDown;
+    private Point pointerDownPoint;
     private Point lastPanPoint;
     private Point animationOrigin = new(CanvasSize / 2, CanvasSize / 2);
     private bool darkBackground;
@@ -103,8 +108,23 @@ public sealed class AnimationViewport : Grid
         RenderOptions.SetCachingHint(image, CachingHint.Unspecified);
 
         surface.Children.Add(image);
+        selectionMarquee = new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0, 190, 210)),
+            BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(Color.FromArgb(35, 0, 190, 210)),
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed
+        };
+        selectionLayer = new Canvas
+        {
+            IsHitTestVisible = false,
+            ClipToBounds = true
+        };
+        selectionLayer.Children.Add(selectionMarquee);
         Children.Add(gridLayer);
         Children.Add(surface);
+        Children.Add(selectionLayer);
         SizeChanged += (_, _) => UpdateSurfaceLayout();
         UpdateSurfaceLayout();
         UpdateGridTransform();
@@ -113,6 +133,7 @@ public sealed class AnimationViewport : Grid
         MouseLeftButtonDown += OnMouseLeftButtonDown;
         MouseMove += OnMouseMove;
         MouseLeftButtonUp += OnMouseLeftButtonUp;
+        MouseRightButtonDown += OnMouseRightButtonDown;
         KeyDown += OnKeyDown;
     }
 
@@ -132,6 +153,24 @@ public sealed class AnimationViewport : Grid
     }
 
     public double Zoom => zoomTransform.ScaleX;
+
+    /// <summary>
+    /// Raised when the user clicks the presented bitmap without dragging it.
+    /// The point is expressed in source-image pixels.
+    /// </summary>
+    public event EventHandler<PreviewImageClickedEventArgs>? ImageClicked;
+
+    /// <summary>
+    /// Raised when Shift-drag finishes a marquee selection. The rectangle is
+    /// expressed in source-image pixels (the animation view uses 768x768).
+    /// </summary>
+    public event EventHandler<PreviewImageRegionSelectedEventArgs>? ImageRegionSelected;
+
+    /// <summary>
+    /// Raised when the user right-clicks the presented bitmap. The point is
+    /// expressed in source-image pixels for viewport selection.
+    /// </summary>
+    public event EventHandler<PreviewImageClickedEventArgs>? ImageRightClicked;
 
     public void SetZoom(double value)
     {
@@ -231,15 +270,25 @@ public sealed class AnimationViewport : Grid
 
     private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount == 2)
+        if (e.ClickCount == 2 && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
         {
+            isPointerDown = false;
+            isPanning = false;
+            ReleaseMouseCapture();
             ResetTransform();
             e.Handled = true;
             return;
         }
 
-        isPanning = true;
-        lastPanPoint = e.GetPosition(this);
+        isPointerDown = true;
+        isBoxSelecting = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        isPanning = false;
+        pointerDownPoint = e.GetPosition(this);
+        lastPanPoint = pointerDownPoint;
+        if (isBoxSelecting)
+        {
+            UpdateSelectionMarquee(pointerDownPoint);
+        }
         CaptureMouse();
         e.Handled = true;
     }
@@ -255,12 +304,27 @@ public sealed class AnimationViewport : Grid
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
-        if (!isPanning)
+        if (!isPointerDown)
         {
             return;
         }
 
         Point current = e.GetPosition(this);
+        if (isBoxSelecting)
+        {
+            UpdateSelectionMarquee(current);
+            e.Handled = true;
+            return;
+        }
+
+        if (!isPanning &&
+            Math.Abs(current.X - pointerDownPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - pointerDownPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        isPanning = true;
         Vector delta = current - lastPanPoint;
         translateTransform.X += delta.X;
         translateTransform.Y += delta.Y;
@@ -270,8 +334,115 @@ public sealed class AnimationViewport : Grid
 
     private void OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (!isPointerDown)
+        {
+            return;
+        }
+
+        bool wasPanning = isPanning;
+        bool wasBoxSelecting = isBoxSelecting;
+        Point clickPoint = e.GetPosition(image);
+        Point viewportPoint = e.GetPosition(this);
+        Rect selectionRect = new(pointerDownPoint, viewportPoint);
+        isPointerDown = false;
+        isBoxSelecting = false;
         isPanning = false;
         ReleaseMouseCapture();
+        selectionMarquee.Visibility = Visibility.Collapsed;
+        if (wasBoxSelecting)
+        {
+            if (selectionRect.Width >= SystemParameters.MinimumHorizontalDragDistance ||
+                selectionRect.Height >= SystemParameters.MinimumVerticalDragDistance)
+            {
+                if (TryConvertViewportRectToImageRect(selectionRect, out Rect imageRect))
+                {
+                    ImageRegionSelected?.Invoke(this, new PreviewImageRegionSelectedEventArgs(imageRect));
+                }
+            }
+            else if (TryConvertToImagePoint(clickPoint, out Point imagePoint))
+            {
+                ImageClicked?.Invoke(this, new PreviewImageClickedEventArgs(imagePoint));
+            }
+        }
+        else if (!wasPanning && TryConvertToImagePoint(clickPoint, out Point imagePoint))
+        {
+            ImageClicked?.Invoke(this, new PreviewImageClickedEventArgs(imagePoint));
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        Point clickPoint = e.GetPosition(image);
+        if (TryConvertToImagePoint(clickPoint, out Point imagePoint))
+        {
+            ImageRightClicked?.Invoke(this, new PreviewImageClickedEventArgs(imagePoint));
+        }
+    }
+
+    private bool TryConvertToImagePoint(Point point, out Point imagePoint)
+    {
+        imagePoint = default;
+        if (image.Source is not BitmapSource source ||
+            source.PixelWidth <= 0 ||
+            source.PixelHeight <= 0 ||
+            image.ActualWidth <= 0 ||
+            image.ActualHeight <= 0 ||
+            point.X < 0 ||
+            point.Y < 0 ||
+            point.X > image.ActualWidth ||
+            point.Y > image.ActualHeight)
+        {
+            return false;
+        }
+
+        imagePoint = new Point(
+            point.X * source.PixelWidth / image.ActualWidth,
+            point.Y * source.PixelHeight / image.ActualHeight);
+        return true;
+    }
+
+    private bool TryConvertViewportRectToImageRect(Rect viewportRect, out Rect imageRect)
+    {
+        imageRect = Rect.Empty;
+        if (image.Source is not BitmapSource source ||
+            source.PixelWidth <= 0 ||
+            source.PixelHeight <= 0 ||
+            image.ActualWidth <= 0 ||
+            image.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        GeneralTransform inverse = image.TransformToAncestor(this).Inverse;
+        if (inverse is null)
+        {
+            return false;
+        }
+
+        Point first = inverse.Transform(viewportRect.TopLeft);
+        Point second = inverse.Transform(viewportRect.BottomRight);
+        double scaleX = source.PixelWidth / image.ActualWidth;
+        double scaleY = source.PixelHeight / image.ActualHeight;
+        Point imageFirst = new(
+            Math.Clamp(first.X * scaleX, 0, source.PixelWidth),
+            Math.Clamp(first.Y * scaleY, 0, source.PixelHeight));
+        Point imageSecond = new(
+            Math.Clamp(second.X * scaleX, 0, source.PixelWidth),
+            Math.Clamp(second.Y * scaleY, 0, source.PixelHeight));
+        imageRect = new Rect(imageFirst, imageSecond);
+        return imageRect.Width > 0 && imageRect.Height > 0;
+    }
+
+    private void UpdateSelectionMarquee(Point current)
+    {
+        Rect rect = new(pointerDownPoint, current);
+        Canvas.SetLeft(selectionMarquee, rect.Left);
+        Canvas.SetTop(selectionMarquee, rect.Top);
+        selectionMarquee.Width = rect.Width;
+        selectionMarquee.Height = rect.Height;
+        selectionMarquee.Visibility = Visibility.Visible;
     }
 
     private sealed class PreviewGridLayer : FrameworkElement
@@ -407,4 +578,24 @@ public sealed class AnimationViewport : Grid
             }
         }
     }
+}
+
+public sealed class PreviewImageClickedEventArgs : EventArgs
+{
+    public PreviewImageClickedEventArgs(Point imagePoint)
+    {
+        ImagePoint = imagePoint;
+    }
+
+    public Point ImagePoint { get; }
+}
+
+public sealed class PreviewImageRegionSelectedEventArgs : EventArgs
+{
+    public PreviewImageRegionSelectedEventArgs(Rect imageRect)
+    {
+        ImageRect = imageRect;
+    }
+
+    public Rect ImageRect { get; }
 }

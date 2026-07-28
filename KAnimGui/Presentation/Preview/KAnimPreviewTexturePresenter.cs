@@ -28,7 +28,9 @@ public sealed class KAnimPreviewTexturePresenter
         BitmapImage? image,
         KBuild? build,
         Rectangle[]? frames = null,
-        PointF[]? pivots = null)
+        PointF[]? pivots = null,
+        PreviewColorAdjustment colorAdjustment = default,
+        IReadOnlyDictionary<KFrame, PreviewColorAdjustment>? buildColorAdjustments = null)
     {
         ArgumentNullException.ThrowIfNull(viewport);
         if (image is null)
@@ -42,27 +44,69 @@ public sealed class KAnimPreviewTexturePresenter
         var visual = new DrawingVisual();
         using (DrawingContext dc = visual.RenderOpen())
         {
-            dc.DrawImage(image, new Rect(0, 0, image.PixelWidth, image.PixelHeight));
+            bool useGlobalAdjustment = colorAdjustment.Scope == PreviewColorAdjustmentScope.Global &&
+                colorAdjustment.Target == PreviewColorAdjustmentTarget.AllElements &&
+                colorAdjustment.Enabled &&
+                colorAdjustment.Opacity > 0 &&
+                colorAdjustment.Color.A > 0;
+            dc.DrawImage(
+                useGlobalAdjustment
+                    ? KAnimPreviewColorAdjustmentService.Apply(image, colorAdjustment)
+                    : image,
+                new Rect(0, 0, image.PixelWidth, image.PixelHeight));
+
+            if (!useGlobalAdjustment && buildColorAdjustments is not null)
+            {
+                foreach (var pair in buildColorAdjustments)
+                {
+                    Rectangle region = pair.Key.GetTextureRectangle(image.PixelWidth, image.PixelHeight);
+                    if (region.Width <= 0 || region.Height <= 0 ||
+                        region.X < 0 || region.Y < 0 ||
+                        region.Right > image.PixelWidth || region.Bottom > image.PixelHeight)
+                    {
+                        continue;
+                    }
+
+                    BitmapSource cropped = new CroppedBitmap(
+                        image,
+                        new Int32Rect(region.X, region.Y, region.Width, region.Height));
+                    BitmapSource adjusted = KAnimPreviewColorAdjustmentService.Apply(cropped, pair.Value);
+                    dc.DrawImage(adjusted, new Rect(region.X, region.Y, region.Width, region.Height));
+                }
+            }
 
             if (frames is not null)
             {
-                var redPen = new System.Windows.Media.Pen(System.Windows.Media.Brushes.Red, 2);
+                var selectionPen = new System.Windows.Media.Pen(System.Windows.Media.Brushes.Red, 4);
+                selectionPen.LineJoin = PenLineJoin.Round;
                 foreach (var frame in frames)
                 {
                     if (frame != Rectangle.Empty)
                     {
-                        dc.DrawRectangle(null, redPen, new Rect(frame.Left, frame.Top, frame.Width, frame.Height));
+                        var bounds = new Rect(frame.Left, frame.Top, frame.Width, frame.Height);
+                        dc.DrawRoundedRectangle(null, selectionPen, bounds, 3, 3);
                     }
                 }
             }
 
             if (pivots is not null)
             {
+                var pivotBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(107, 224, 102));
+                var pivotPen = new System.Windows.Media.Pen(
+                    new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 25, 35, 30)),
+                    1.5);
+                pivotBrush.Freeze();
+                pivotPen.Brush.Freeze();
                 foreach (var pivot in pivots)
                 {
                     if (pivot != PointF.Empty)
                     {
-                        dc.DrawRectangle(System.Windows.Media.Brushes.LimeGreen, null, new Rect(pivot.X - 1.5, pivot.Y - 1.5, 3, 3));
+                        dc.DrawEllipse(
+                            pivotBrush,
+                            pivotPen,
+                            new System.Windows.Point(pivot.X, pivot.Y),
+                            3.5,
+                            3.5);
                     }
                 }
             }

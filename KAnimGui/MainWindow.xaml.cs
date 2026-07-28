@@ -154,6 +154,8 @@ public partial class MainWindow : Window
             SettingsWorkspacePanel.CommitPendingChanges();
         }
 
+        previewWorkspace?.SetWorkspaceActive(workspace == WorkspaceKind.Preview);
+
         ConversionWorkspace.Visibility =
             workspace == WorkspaceKind.Conversion ? Visibility.Visible : Visibility.Collapsed;
         PreviewWorkspaceHost.Visibility =

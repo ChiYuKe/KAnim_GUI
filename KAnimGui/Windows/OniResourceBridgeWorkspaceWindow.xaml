@@ -128,7 +128,7 @@
                     <Button
                         Command="{Binding RefreshCommand}"
                         Content="刷新资源"
-                        Style="{StaticResource WorkspaceHeaderPrimaryButton}" />
+                        Style="{StaticResource WorkspaceHeaderPrimaryButton}" Height="39" Width="118" />
                     <Button
                         Command="{Binding CancelCommand}"
                         Content="取消"
@@ -372,7 +372,7 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <ProgressBar
                         Width="120"
-                        Height="6"
+                        Height="18"
                         Margin="0,0,8,0"
                         Maximum="100"
                         Minimum="0"

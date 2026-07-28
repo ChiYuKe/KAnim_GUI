@@ -27,11 +27,16 @@ public sealed class KAnimPreviewCommandController
     private readonly KAnimPreviewGifExportService gifExportService;
     private readonly Func<KAnimPackage?> getData;
     private readonly Func<KAnimBank?> getCurrentBank;
+    private readonly Func<PreviewColorAdjustment> getColorAdjustment;
+    private readonly Func<IReadOnlyDictionary<KFrame, PreviewColorAdjustment>> getBuildColorAdjustments;
+    private readonly Func<IReadOnlyDictionary<KAnimElement, PreviewColorAdjustment>> getElementColorAdjustments;
+    private readonly Func<IReadOnlySet<int>?> getSelectedElementIndices;
     private readonly Func<object?> getSelectedObject;
     private readonly Action stopPlayback;
     private readonly Action cancelLoad;
     private readonly Action clearRenderData;
     private readonly Action<BitmapImage?, Rectangle[]?, PointF[]?> updateTexture;
+    private readonly Action renderCurrentFrame;
     private readonly Action<KAnimPreviewFileSelection> openCompleteSelection;
     private bool isExportingGif;
 
@@ -48,11 +53,16 @@ public sealed class KAnimPreviewCommandController
         KAnimPreviewGifExportService gifExportService,
         Func<KAnimPackage?> getData,
         Func<KAnimBank?> getCurrentBank,
+        Func<PreviewColorAdjustment> getColorAdjustment,
+        Func<IReadOnlyDictionary<KFrame, PreviewColorAdjustment>> getBuildColorAdjustments,
+        Func<IReadOnlyDictionary<KAnimElement, PreviewColorAdjustment>> getElementColorAdjustments,
+        Func<IReadOnlySet<int>?> getSelectedElementIndices,
         Func<object?> getSelectedObject,
         Action stopPlayback,
         Action cancelLoad,
         Action clearRenderData,
         Action<BitmapImage?, Rectangle[]?, PointF[]?> updateTexture,
+        Action renderCurrentFrame,
         Action<KAnimPreviewFileSelection> openCompleteSelection)
     {
         this.treeView = treeView ?? throw new ArgumentNullException(nameof(treeView));
@@ -65,11 +75,16 @@ public sealed class KAnimPreviewCommandController
         this.gifExportService = gifExportService ?? throw new ArgumentNullException(nameof(gifExportService));
         this.getData = getData ?? throw new ArgumentNullException(nameof(getData));
         this.getCurrentBank = getCurrentBank ?? throw new ArgumentNullException(nameof(getCurrentBank));
+        this.getColorAdjustment = getColorAdjustment ?? throw new ArgumentNullException(nameof(getColorAdjustment));
+        this.getBuildColorAdjustments = getBuildColorAdjustments ?? throw new ArgumentNullException(nameof(getBuildColorAdjustments));
+        this.getElementColorAdjustments = getElementColorAdjustments ?? throw new ArgumentNullException(nameof(getElementColorAdjustments));
+        this.getSelectedElementIndices = getSelectedElementIndices ?? throw new ArgumentNullException(nameof(getSelectedElementIndices));
         this.getSelectedObject = getSelectedObject ?? throw new ArgumentNullException(nameof(getSelectedObject));
         this.stopPlayback = stopPlayback ?? throw new ArgumentNullException(nameof(stopPlayback));
         this.cancelLoad = cancelLoad ?? throw new ArgumentNullException(nameof(cancelLoad));
         this.clearRenderData = clearRenderData ?? throw new ArgumentNullException(nameof(clearRenderData));
         this.updateTexture = updateTexture ?? throw new ArgumentNullException(nameof(updateTexture));
+        this.renderCurrentFrame = renderCurrentFrame ?? throw new ArgumentNullException(nameof(renderCurrentFrame));
         this.openCompleteSelection = openCompleteSelection ?? throw new ArgumentNullException(nameof(openCompleteSelection));
     }
 
@@ -120,7 +135,7 @@ public sealed class KAnimPreviewCommandController
             return;
         }
 
-        if (!exportService.TryResolveRegion(data, selected, out _, out var error))
+        if (!exportService.TryResolveRegion(data, selected, out var resolvedRegion, out var error))
         {
             ShowMessage(error, "导出 PNG", PackIconKind.AlertCircle);
             return;
@@ -138,13 +153,48 @@ public sealed class KAnimPreviewCommandController
 
         try
         {
-            exportService.ExportRegion(data, selected, dialog.FileName);
-            ShowMessage("导出成功！", "导出 PNG", PackIconKind.CheckCircle);
+            if (selected is KAnimElement element)
+            {
+                // Animation elements are instances, not just atlas regions:
+                // export the same matrix/opacity result that the viewport
+                // renders instead of exporting the untransformed Build crop.
+                PreviewColorAdjustment adjustment = GetElementExportAdjustment(element);
+                imageService.SavePng(
+                    renderService.RenderAnimationElement(element, adjustment),
+                    dialog.FileName);
+            }
+            else
+            {
+                KAnimPreviewRegion region = resolvedRegion!;
+                BitmapSource cropped = new CroppedBitmap(
+                    data.Texture,
+                    new Int32Rect(region.Rectangle.X, region.Rectangle.Y, region.Rectangle.Width, region.Rectangle.Height));
+                imageService.SavePng(
+                    ApplyColorAdjustment(cropped, selected),
+                    dialog.FileName);
+            }
+
+            if (Properties.Default.PreviewShowExportSuccessNotification)
+            {
+                ShowMessage("导出成功！", "导出 PNG", PackIconKind.CheckCircle);
+            }
         }
         catch (Exception ex)
         {
             ShowMessage("导出失败：" + ex.Message, "导出 PNG", PackIconKind.AlertCircle);
         }
+    }
+
+    private PreviewColorAdjustment GetElementExportAdjustment(KAnimElement element)
+    {
+        if (getElementColorAdjustments().TryGetValue(element, out PreviewColorAdjustment elementAdjustment))
+        {
+            return elementAdjustment;
+        }
+
+        // A global adjustment is not present in the per-element map, but it
+        // still needs to be reflected in an element export.
+        return getColorAdjustment();
     }
 
     public void ExportTexture()
@@ -168,8 +218,13 @@ public sealed class KAnimPreviewCommandController
 
         try
         {
-            imageService.SavePng(data.Texture, dialog.FileName);
-            ShowMessage("整张贴图导出成功！", "导出贴图", PackIconKind.CheckCircle);
+            imageService.SavePng(
+                ApplyColorAdjustment(data.Texture),
+                dialog.FileName);
+            if (Properties.Default.PreviewShowExportSuccessNotification)
+            {
+                ShowMessage("整张贴图导出成功！", "导出贴图", PackIconKind.CheckCircle);
+            }
         }
         catch (Exception ex)
         {
@@ -225,7 +280,14 @@ public sealed class KAnimPreviewCommandController
                 index => renderService.RenderAnimationFrame(
                     bank,
                     index,
-                    new PreviewRenderOptions(false, false, false, -1)),
+                    new PreviewRenderOptions(
+                        false,
+                        false,
+                        false,
+                        -1,
+                        getColorAdjustment(),
+                        getSelectedElementIndices(),
+                        getElementColorAdjustments())),
                 options,
                 outputPath,
                 progress).ConfigureAwait(true);
@@ -328,7 +390,14 @@ public sealed class KAnimPreviewCommandController
                         frameIndex => renderService.RenderAnimationFrame(
                             currentBank,
                             frameIndex,
-                            new PreviewRenderOptions(false, false, false, -1)),
+                            new PreviewRenderOptions(
+                                false,
+                                false,
+                                false,
+                                -1,
+                                getColorAdjustment(),
+                                getSelectedElementIndices(),
+                                getElementColorAdjustments())),
                         options,
                         outputPath,
                         progress).ConfigureAwait(true);
@@ -394,13 +463,56 @@ public sealed class KAnimPreviewCommandController
         try
         {
             data.Texture = exportService.ReplaceRegion(data, selected, dialog.FileName, out var region);
-            updateTexture(data.Texture, new[] { region.Rectangle }, new[] { region.Pivot });
-            ShowMessage("替换成功！", "替换图片", PackIconKind.CheckCircle);
+            if (selected is KAnimElement)
+            {
+                renderService.ClearCaches();
+                renderCurrentFrame();
+            }
+            else
+            {
+                updateTexture(data.Texture, new[] { region.Rectangle }, new[] { region.Pivot });
+            }
+            if (Properties.Default.PreviewShowReplaceSuccessNotification)
+            {
+                ShowMessage("替换成功！", "替换图片", PackIconKind.CheckCircle);
+            }
         }
         catch (Exception ex)
         {
             ShowMessage("替换失败：" + ex.Message, "替换图片", PackIconKind.AlertCircle);
         }
+    }
+
+    private BitmapSource ApplyColorAdjustment(BitmapSource source, object? selected = null)
+    {
+        PreviewColorAdjustment adjustment = getColorAdjustment();
+        if (adjustment.Target == PreviewColorAdjustmentTarget.AllElements &&
+            adjustment.Enabled &&
+            adjustment.Opacity > 0 &&
+            adjustment.Color.A > 0)
+        {
+            return KAnimPreviewColorAdjustmentService.Apply(source, adjustment);
+        }
+
+        if (selected is KAnimElement element &&
+            getElementColorAdjustments().TryGetValue(element, out PreviewColorAdjustment elementAdjustment))
+        {
+            return KAnimPreviewColorAdjustmentService.Apply(source, elementAdjustment);
+        }
+
+        if (selected is KFrame frame &&
+            getBuildColorAdjustments().TryGetValue(frame, out PreviewColorAdjustment buildAdjustment))
+        {
+            return KAnimPreviewColorAdjustmentService.Apply(source, buildAdjustment);
+        }
+
+        if (adjustment.Target == PreviewColorAdjustmentTarget.SelectedElements &&
+            selected is not KAnimElement)
+        {
+            return source;
+        }
+
+        return KAnimPreviewColorAdjustmentService.Apply(source, adjustment);
     }
 
     private static string SanitizeFileName(string value)
