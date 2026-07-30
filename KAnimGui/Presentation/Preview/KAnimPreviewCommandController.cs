@@ -125,6 +125,47 @@ public sealed class KAnimPreviewCommandController
         viewport.ImageSource = null;
     }
 
+    public void SavePackage()
+    {
+        KAnimPackage? data = getData();
+        KAnimPreviewFileSelection selection = fileController.Selection;
+        if (data?.Texture is null ||
+            data.Build is null ||
+            data.Anim is null ||
+            !selection.IsComplete)
+        {
+            ShowMessage("当前没有完整的 KAnim 包可保存。", "保存 KAnim", PackIconKind.Information);
+            return;
+        }
+
+        MessageBoxResult result = CustomMessageBox.Show(
+            Window.GetWindow(treeView),
+            "这会覆盖当前打开的 PNG、_build.bytes 和 _anim.bytes 文件。\n\n是否继续保存？",
+            "保存 KAnim 包",
+            PackIconKind.ContentSave,
+            MessageBoxButton.YesNo);
+        if (result != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            imageService.SavePackage(
+                data.Texture,
+                data.Build,
+                data.Anim,
+                selection.TextureFile!,
+                selection.BuildFile!,
+                selection.AnimFile!);
+            ShowMessage("KAnim 包保存成功。", "保存 KAnim", PackIconKind.CheckCircle);
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("保存失败：" + ex.Message, "保存 KAnim", PackIconKind.AlertCircle);
+        }
+    }
+
     public void ExportSelectedImage()
     {
         KAnimPackage? data = getData();

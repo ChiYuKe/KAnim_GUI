@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using KanimLib;
+using KAnimGui.KAnimCore;
 
 namespace KAnimGui.Presentation.Preview;
 
@@ -19,6 +21,99 @@ public sealed class KAnimPreviewImageService
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
         encoder.Save(fileStream);
+    }
+
+    public void SavePackage(
+        BitmapImage texture,
+        KBuild build,
+        KAnim anim,
+        string texturePath,
+        string buildPath,
+        string animPath)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(anim);
+        ArgumentException.ThrowIfNullOrWhiteSpace(texturePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(buildPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(animPath);
+
+        string[] targets = { texturePath, buildPath, animPath };
+        if (targets.Any(path => !File.Exists(path)))
+        {
+            throw new FileNotFoundException("当前 KAnim 包的源文件不完整，无法保存。");
+        }
+
+        string token = Guid.NewGuid().ToString("N");
+        string[] temporaryPaths =
+        {
+            texturePath + $".kanimgui-{token}.tmp",
+            buildPath + $".kanimgui-{token}.tmp",
+            animPath + $".kanimgui-{token}.tmp"
+        };
+        var backups = new List<(string Target, string Backup)>();
+
+        try
+        {
+            SavePng(texture, temporaryPaths[0]);
+            if (!KAnimBinaryFileCodec.WriteBuild(temporaryPaths[1], build))
+            {
+                throw new IOException("写入 _build.bytes 失败。");
+            }
+
+            if (!KAnimBinaryFileCodec.WriteAnim(temporaryPaths[2], anim))
+            {
+                throw new IOException("写入 _anim.bytes 失败。");
+            }
+
+            foreach (string target in targets)
+            {
+                string backup = target + $".kanimgui-{token}.bak";
+                File.Copy(target, backup, overwrite: true);
+                backups.Add((target, backup));
+            }
+
+            for (int index = 0; index < targets.Length; index++)
+            {
+                File.Move(temporaryPaths[index], targets[index], overwrite: true);
+            }
+
+            foreach (var backup in backups)
+            {
+                TryDelete(backup.Backup);
+            }
+        }
+        catch
+        {
+            foreach (var backup in backups)
+            {
+                try
+                {
+                    if (File.Exists(backup.Backup))
+                    {
+                        File.Move(backup.Backup, backup.Target, overwrite: true);
+                    }
+                }
+                catch
+                {
+                    // Preserve the original exception; the backup is best effort.
+                }
+            }
+
+            throw;
+        }
+        finally
+        {
+            foreach (string temporaryPath in temporaryPaths)
+            {
+                TryDelete(temporaryPath);
+            }
+
+            foreach (var backup in backups)
+            {
+                TryDelete(backup.Backup);
+            }
+        }
     }
 
     public BitmapImage ReplaceRegion(BitmapImage texture, Int32Rect targetRect, string replacementPath)
@@ -65,5 +160,22 @@ public sealed class KAnimPreviewImageService
         image.EndInit();
         image.Freeze();
         return image;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 }

@@ -1276,9 +1276,25 @@
                         FontSize="12"
                         Foreground="{DynamicResource MutedTextBrush}"
                         Text="状态：内置内核就绪" />
-                    <TextBlock
-                        x:Name="ProgressBar"
+                    <StackPanel
                         HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding IsActiveProgressVisible, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontSize="11"
+                            Foreground="{DynamicResource SubtleTextBrush}"
+                            Text="{Binding ActiveProgressText, Mode=OneWay}" />
+                        <ProgressBar
+                            Width="180"
+                            Height="4"
+                            Margin="0,3,0,0"
+                            Maximum="100"
+                            IsIndeterminate="{Binding IsActiveProgressIndeterminate, Mode=OneWay}"
+                            Value="{Binding ActiveProgress, Mode=OneWay}" />
+                    </StackPanel>
+                    <TextBlock
+                        HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         FontSize="12"
                         Foreground="{DynamicResource SubtleTextBrush}"

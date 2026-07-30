@@ -64,6 +64,7 @@ public sealed class MainWindowController : IDisposable
         this.externalLauncher = externalLauncher ?? throw new ArgumentNullException(nameof(externalLauncher));
         executableLocator = serviceProvider.GetRequiredService<IKseExecutableLocator>();
         conversionViewModel = serviceProvider.GetRequiredService<ConversionWorkspaceViewModel>();
+        conversionViewModel.ConfirmOverwriteRequested = ConfirmOverwrite;
 
         pngPath = Find<TextBox>("PngPathTextBox");
         animPath = Find<TextBox>("AnimPathTextBox");
@@ -155,7 +156,7 @@ public sealed class MainWindowController : IDisposable
             return;
         }
 
-        ShowBatchResult(result, "批量转换");
+        ShowBatchResult(result, "批量转换", conversionViewModel.KanimOutputDirectory, conversionViewModel.KanimLog);
     }
 
     public async void BatchConvertScmlButton_Click(object sender, RoutedEventArgs e)
@@ -174,7 +175,7 @@ public sealed class MainWindowController : IDisposable
             return;
         }
 
-        ShowBatchResult(result, "批量转换");
+        ShowBatchResult(result, "批量转换", conversionViewModel.ScmlOutputDirectory, conversionViewModel.ScmlLog);
     }
 
     public void HelpButton_Click(object sender, RoutedEventArgs e)
@@ -570,13 +571,87 @@ public sealed class MainWindowController : IDisposable
         }
     }
 
-    private void ShowBatchResult(ConversionBatchResult result, string title)
+    private void ShowBatchResult(
+        ConversionBatchResult result,
+        string title,
+        string outputDirectory,
+        IEnumerable<string> logLines)
     {
         int successCount = result.Results.Count(item => item.Succeeded);
+        int failureCount = result.Results.Count - successCount;
+        string? reportPath = failureCount > 0
+            ? TryWriteBatchFailureReport(result, outputDirectory, logLines)
+            : null;
+
+        if (!result.WasCanceled && failureCount == 0 && Properties.Default.NoSuccessPopup)
+        {
+            return;
+        }
+
+        string message = result.WasCanceled
+            ? $"批量转换已取消：成功 {successCount} / {result.Results.Count}"
+            : $"批量转换完成：成功 {successCount} / {result.Results.Count}";
+        if (reportPath is not null)
+        {
+            message += $"\n\n失败报告：{reportPath}";
+        }
+
         ShowMessage(
-            result.WasCanceled ? $"批量转换已取消：成功 {successCount} / {result.Results.Count}" : $"批量转换完成：成功 {successCount} / {result.Results.Count}",
+            message,
             title,
             PackIconKind.Information);
+    }
+
+    private string? TryWriteBatchFailureReport(
+        ConversionBatchResult result,
+        string outputDirectory,
+        IEnumerable<string> logLines)
+    {
+        try
+        {
+            fileSystem.EnsureDirectory(outputDirectory);
+            string reportPath = Path.Combine(
+                outputDirectory,
+                $"KAnimGui_BatchFailures_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+            var lines = new List<string>
+            {
+                "KAnimGui 批量转换失败报告",
+                $"时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}",
+                string.Empty
+            };
+            lines.AddRange(result.Results
+                .Where(item => !item.Succeeded)
+                .Select((item, index) =>
+                    $"失败项 {index + 1}：{item.OutputDirectory ?? "未知输出目录"}\n错误：{item.ErrorMessage ?? "未知错误"}"));
+            lines.AddRange(logLines
+                .Where(line => line.Contains("[错误]", StringComparison.OrdinalIgnoreCase))
+                .Select(line => $"日志：{line}"));
+            File.WriteAllLines(reportPath, lines);
+            return reportPath;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private bool ConfirmOverwrite(IReadOnlyList<string> outputDirectories)
+    {
+        string preview = string.Join(
+            Environment.NewLine,
+            outputDirectories.Take(5).Select(path => $"• {path}"));
+        if (outputDirectories.Count > 5)
+        {
+            preview += $"{Environment.NewLine}• ... 以及另外 {outputDirectories.Count - 5} 个目录";
+        }
+
+        MessageBoxResult result = CustomMessageBox.Show(
+            owner,
+            $"以下输出目录已经存在，继续转换可能覆盖已有文件：\n\n{preview}\n\n是否继续？",
+            "确认覆盖输出",
+            PackIconKind.Alert,
+            MessageBoxButton.YesNo);
+        return result == MessageBoxResult.Yes;
     }
 
     private bool TryGetCurrentKanimFileSet(out string png, out string anim, out string build)
