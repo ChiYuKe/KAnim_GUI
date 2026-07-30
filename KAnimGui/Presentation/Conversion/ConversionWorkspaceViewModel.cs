@@ -46,6 +46,26 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
 
     public event Action<string>? ConversionSucceeded;
 
+    /// <summary>
+    /// Lets the WPF shell ask the user before a conversion replaces an existing
+    /// output package. Tests and headless callers can leave this unset.
+    /// </summary>
+    public Func<IReadOnlyList<string>, bool>? ConfirmOverwriteRequested { get; set; }
+
+    public double ActiveProgress => IsKanimBusy ? KanimProgress : IsScmlBusy ? ScmlProgress : 0;
+
+    public bool IsActiveProgressVisible => IsKanimBusy || IsScmlBusy;
+
+    public bool IsActiveProgressIndeterminate => IsKanimBusy
+        ? KanimProgressIndeterminate
+        : IsScmlBusy && ScmlProgressIndeterminate;
+
+    public string ActiveProgressText => IsKanimBusy
+        ? BuildProgressText("KAnim → SCML", KanimProgress, KanimProgressIndeterminate)
+        : IsScmlBusy
+            ? BuildProgressText("SCML → KAnim", ScmlProgress, ScmlProgressIndeterminate)
+            : string.Empty;
+
     public void AppendKanimMessage(string message, bool isError = false)
     {
         AppendExternalMessage(KanimLog, message, isError, value => KanimStatus = value);
@@ -72,13 +92,23 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
             return null;
         }
 
+        if (!ConfirmOutputOverwrite(fileSets.Select(fileSet =>
+                Path.Combine(KanimOutputDirectory, fileSet.Name))))
+        {
+            KanimStatus = "已取消：输出目录中已有同名资源。";
+            return null;
+        }
+
         KanimLog.Clear();
         kanimCancellation?.Dispose();
         kanimCancellation = new CancellationTokenSource();
         IsKanimBusy = true;
+        KanimProgress = 0;
+        KanimProgressIndeterminate = false;
         try
         {
             var requests = new List<ConversionRequest>();
+            var preparationFailures = new List<ConversionExecutionResult>();
             foreach (KAnimGui.Core.KanimFileSet fileSet in fileSets)
             {
                 try
@@ -90,13 +120,19 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
                 catch (Exception ex) when (ex is IOException or InvalidOperationException)
                 {
                     KanimLog.Add($"[错误] {fileSet.Name}：{ex.Message}");
+                    preparationFailures.Add(new ConversionExecutionResult(
+                        false,
+                        Path.Combine(KanimOutputDirectory, fileSet.Name),
+                        ex.Message,
+                        false,
+                        false));
                 }
             }
 
             if (requests.Count == 0)
             {
                 KanimStatus = "没有可执行的批量转换任务。";
-                return null;
+                return new ConversionBatchResult(preparationFailures, false);
             }
 
             ConversionBatchResult result = await conversionService.ConvertBatchAsync(
@@ -106,6 +142,7 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
                     if (IsKanimBusy)
                     {
                         KanimStatus = $"正在处理 {item.Completed} / {item.Total}: {item.Name}";
+                        KanimProgress = item.Total == 0 ? 0 : item.Completed * 100d / item.Total;
                     }
                 }),
                 new Progress<OperationEvent>(item => AppendLog(KanimLog, item, value =>
@@ -116,10 +153,12 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
                     }
                 })),
                 kanimCancellation.Token).ConfigureAwait(true);
+            var allResults = preparationFailures.Concat(result.Results).ToList();
+            result = new ConversionBatchResult(allResults, result.WasCanceled);
             int successCount = result.Results.Count(item => item.Succeeded);
             KanimStatus = result.WasCanceled
-                ? $"批量转换已取消：成功 {successCount} / {requests.Count}"
-                : $"批量转换完成：成功 {successCount} / {requests.Count}";
+                ? $"批量转换已取消：成功 {successCount} / {result.Results.Count}"
+                : $"批量转换完成：成功 {successCount} / {result.Results.Count}";
             return result;
         }
         catch (OperationCanceledException)
@@ -144,10 +183,19 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
             return null;
         }
 
+        if (!ConfirmOutputOverwrite(paths.Select(path =>
+                Path.Combine(ScmlOutputDirectory, GetOutputFolderName(path)))))
+        {
+            ScmlStatus = "已取消：输出目录中已有同名资源。";
+            return null;
+        }
+
         ScmlLog.Clear();
         scmlCancellation?.Dispose();
         scmlCancellation = new CancellationTokenSource();
         IsScmlBusy = true;
+        ScmlProgress = 0;
+        ScmlProgressIndeterminate = false;
         try
         {
             var requests = paths
@@ -161,6 +209,7 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
                     if (IsScmlBusy)
                     {
                         ScmlStatus = $"正在处理 {item.Completed} / {item.Total}: {item.Name}";
+                        ScmlProgress = item.Total == 0 ? 0 : item.Completed * 100d / item.Total;
                     }
                 }),
                 new Progress<OperationEvent>(item => AppendLog(ScmlLog, item, value =>
@@ -235,7 +284,19 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
     private bool isKanimBusy;
 
     [ObservableProperty]
+    private double kanimProgress;
+
+    [ObservableProperty]
+    private bool kanimProgressIndeterminate;
+
+    [ObservableProperty]
     private bool isScmlBusy;
+
+    [ObservableProperty]
+    private double scmlProgress;
+
+    [ObservableProperty]
+    private bool scmlProgressIndeterminate;
 
     [ObservableProperty]
     private string kanimStatus = "就绪";
@@ -254,13 +315,20 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
     {
         ConvertKanimCommand.NotifyCanExecuteChanged();
         CancelKanimCommand.NotifyCanExecuteChanged();
+        NotifyActiveProgressChanged();
     }
 
     partial void OnIsScmlBusyChanged(bool value)
     {
         ConvertScmlCommand.NotifyCanExecuteChanged();
         CancelScmlCommand.NotifyCanExecuteChanged();
+        NotifyActiveProgressChanged();
     }
+
+    partial void OnKanimProgressChanged(double value) => NotifyActiveProgressChanged();
+    partial void OnScmlProgressChanged(double value) => NotifyActiveProgressChanged();
+    partial void OnKanimProgressIndeterminateChanged(bool value) => NotifyActiveProgressChanged();
+    partial void OnScmlProgressIndeterminateChanged(bool value) => NotifyActiveProgressChanged();
 
     private async Task ConvertKanimAsync()
     {
@@ -270,9 +338,20 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
             return;
         }
 
+        if (!ConfirmOutputOverwrite(new[]
+            {
+                Path.Combine(KanimOutputDirectory, GetOutputFolderName(AnimPath))
+            }))
+        {
+            KanimStatus = "已取消：输出目录中已有同名资源。";
+            return;
+        }
+
         kanimCancellation?.Dispose();
         kanimCancellation = new CancellationTokenSource();
         IsKanimBusy = true;
+        KanimProgress = 0;
+        KanimProgressIndeterminate = true;
         KanimLog.Clear();
         try
         {
@@ -298,6 +377,7 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
                 })),
                 kanimCancellation.Token).ConfigureAwait(true);
             KanimStatus = result.Succeeded ? "转换成功" : result.ErrorMessage ?? "转换失败";
+            KanimProgress = result.Succeeded ? 100 : KanimProgress;
             if (result.Succeeded && !string.IsNullOrWhiteSpace(result.OutputDirectory))
             {
                 ConversionSucceeded?.Invoke(result.OutputDirectory);
@@ -328,9 +408,20 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
             return;
         }
 
+        if (!ConfirmOutputOverwrite(new[]
+            {
+                Path.Combine(ScmlOutputDirectory, GetOutputFolderName(ScmlPath))
+            }))
+        {
+            ScmlStatus = "已取消：输出目录中已有同名资源。";
+            return;
+        }
+
         scmlCancellation?.Dispose();
         scmlCancellation = new CancellationTokenSource();
         IsScmlBusy = true;
+        ScmlProgress = 0;
+        ScmlProgressIndeterminate = true;
         ScmlLog.Clear();
         try
         {
@@ -346,6 +437,7 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
                 })),
                 scmlCancellation.Token).ConfigureAwait(true);
             ScmlStatus = result.Succeeded ? "转换成功" : result.ErrorMessage ?? "转换失败";
+            ScmlProgress = result.Succeeded ? 100 : ScmlProgress;
             if (result.Succeeded && !string.IsNullOrWhiteSpace(result.OutputDirectory))
             {
                 ConversionSucceeded?.Invoke(result.OutputDirectory);
@@ -384,6 +476,36 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
     {
         return !string.IsNullOrWhiteSpace(path);
     }
+
+    private bool ConfirmOutputOverwrite(IEnumerable<string> outputDirectories)
+    {
+        var existingDirectories = outputDirectories
+            .Where(path => fileSystem.DirectoryExists(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return existingDirectories.Count == 0 ||
+            ConfirmOverwriteRequested?.Invoke(existingDirectories) != false;
+    }
+
+    private static string GetOutputFolderName(string inputPath)
+    {
+        string fileName = Path.GetFileNameWithoutExtension(inputPath);
+        const string suffix = "_anim";
+        return fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+            ? fileName[..^suffix.Length]
+            : fileName;
+    }
+
+    private void NotifyActiveProgressChanged()
+    {
+        OnPropertyChanged(nameof(ActiveProgress));
+        OnPropertyChanged(nameof(IsActiveProgressVisible));
+        OnPropertyChanged(nameof(IsActiveProgressIndeterminate));
+        OnPropertyChanged(nameof(ActiveProgressText));
+    }
+
+    private static string BuildProgressText(string direction, double progress, bool indeterminate) =>
+        indeterminate ? $"{direction}：处理中..." : $"{direction}：{progress:0}%";
 
     private void AppendLog(
         ObservableCollection<string> log,

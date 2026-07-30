@@ -61,6 +61,7 @@ public partial class KAnimPreviewPaletteWindow : Window
         PaletteScopeComboBox.SelectedIndex = ScopeToIndex(currentScope);
         PaletteOpacityText.Text = $"{adjustment.Opacity:P0}";
         UpdateColorFields();
+        UpdateScopeDescription();
         suppressChanges = false;
     }
 
@@ -153,6 +154,7 @@ public partial class KAnimPreviewPaletteWindow : Window
         if (Enum.TryParse(tag, out PreviewColorAdjustmentScope scope))
         {
             currentScope = scope;
+            UpdateScopeDescription();
             ApplyPalette();
         }
     }
@@ -164,9 +166,31 @@ public partial class KAnimPreviewPaletteWindow : Window
         PaletteBlendModeComboBox.SelectedIndex = 0;
         PaletteOpacitySlider.Value = 1;
         PaletteEnabledCheckBox.IsChecked = false;
+        currentScope = PreviewColorAdjustmentScope.Smart;
+        PaletteScopeComboBox.SelectedIndex = ScopeToIndex(currentScope);
         suppressChanges = false;
         UpdateColorFields();
+        UpdateScopeDescription();
         ApplyPalette();
+    }
+
+    private void DoneButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void UpdateScopeDescription()
+    {
+        if (ScopeDescriptionText is null)
+        {
+            return;
+        }
+
+        ScopeDescriptionText.Text = currentScope switch
+        {
+            PreviewColorAdjustmentScope.Global => "应用到当前预览中的全部元素。",
+            PreviewColorAdjustmentScope.BuildFrame => "应用到当前 Build 资源的所有引用。",
+            PreviewColorAdjustmentScope.AnimationFrame => "只调整当前动画帧中的所选元素。",
+            PreviewColorAdjustmentScope.AnimationSequence => "应用到当前动画序列中的对应元素。",
+            _ => "根据当前选择，自动使用最合适的应用范围。"
+        };
     }
 
     private void ApplyPalette()

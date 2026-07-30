@@ -92,6 +92,45 @@ public sealed class ConversionWorkspaceViewModelTests
         }
     }
 
+    [Fact]
+    public async Task ViewModel_StopsWhenOverwriteIsDeclined()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "KAnimGuiTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(root, "hero.png"), new byte[] { 1 });
+            await File.WriteAllBytesAsync(Path.Combine(root, "hero_anim.bytes"), new byte[] { 2 });
+            await File.WriteAllBytesAsync(Path.Combine(root, "hero_build.bytes"), new byte[] { 3 });
+            Directory.CreateDirectory(Path.Combine(root, "hero"));
+
+            var service = new FakeConversionService();
+            using var viewModel = new ConversionWorkspaceViewModel(
+                service,
+                new FakeInputFilePreparer(),
+                new LocalFileSystemGateway())
+            {
+                PngPath = Path.Combine(root, "hero.png"),
+                AnimPath = Path.Combine(root, "hero_anim.bytes"),
+                BuildPath = Path.Combine(root, "hero_build.bytes"),
+                KanimOutputDirectory = root,
+                ConfirmOverwriteRequested = _ => false
+            };
+
+            await viewModel.ConvertKanimCommand.ExecuteAsync(null);
+
+            Assert.Null(service.LastRequest);
+            Assert.Contains("已取消", viewModel.KanimStatus);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
     private sealed class FakeConversionService : IConversionService
     {
         public ConversionRequest? LastRequest { get; private set; }

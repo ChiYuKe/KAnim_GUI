@@ -15,6 +15,7 @@ https://github.com/user-attachments/assets/b1877eb9-6db7-4561-a3bf-86b44f2fe261
 - 批量转换：自动配对同名 `png/anim/build` 文件组
 - 拖放导入：直接把资源文件拖进窗口
 - 自动日志：转换过程自动写入 log 文件，便于排查失败原因
+- 转换保护：批量进度显示、失败报告和覆盖已有输出前确认
 - KAnim 预览器：查看 build/symbol/frame/animation 结构，播放动画并检查帧元素
 - 内置解码/诊断/转换：直接读取 `_anim.bytes` / `_build.bytes`，支持 KAnim 与 SCML 双向转换，并检查引用、计数、UV、颜色和矩阵异常
 - ONI 资源桥客户端：连接本机 ONI Mod，查看游戏已加载的动画资源
@@ -112,6 +113,7 @@ example_build.bytes
 - 原点和包围盒叠加显示
 - 鼠标滚轮缩放、左键拖动平移、双击恢复视图
 - 导出或替换选中的 Symbol/Frame 图片
+- 将当前修改后的完整 KAnim 包保存回原始 PNG、\`_build.bytes\` 和 \`_anim.bytes\`
 - 诊断当前 KAnim 包并生成结构报告
 
 ## ONI 资源桥

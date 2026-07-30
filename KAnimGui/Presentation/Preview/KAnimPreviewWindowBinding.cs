@@ -184,6 +184,7 @@ public sealed class KAnimPreviewWindowBinding
                 commands.OpenFilesDialog();
             }
         };
+        Find<MenuItem>("MenuSavePackage").Click += (_, _) => commands.SavePackage();
         Find<MenuItem>("MenuExportPng").Click += (_, _) => commands.ExportTexture();
         Find<MenuItem>("MenuExportGif").Click += async (_, _) => await commands.ExportAnimationGifAsync();
         Find<MenuItem>("MenuExportAllGif").Click += async (_, _) => await commands.ExportAllAnimationsGifAsync();
