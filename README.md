@@ -1,26 +1,47 @@
-# KAnim GUI
+# KAnim Studio
 
-KAnim GUI 是一个面向 Oxygen Not Included 动画资源的 Windows 图形工具。它提供可拖放、可批量处理、带日志和预览器的桌面界面，并内置常用 KAnim/SCML 转换内核。
+KAnim Studio（KAnim GUI）是一款面向 Oxygen Not Included Mod 制作的 Windows 动画资源工作台，集 KAnim/SCML 双向转换、批量处理、结构诊断、动画预览、颜色调整和 ONI 资源桥于一体。
 
-<p align="center">
-  <img src="https://github.com/ChiYuKe/ONI-Kanimal_GUI/blob/main/Assets/hqbase.png" width="180" height="180" alt="ONI">
-</p>
+[![CI](https://github.com/ChiYuKe/KAnim_GUI/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiYuKe/KAnim_GUI/actions/workflows/ci.yml)
+[![Windows](https://img.shields.io/badge/platform-Windows-0078D4?logo=windows11&logoColor=white)](https://github.com/ChiYuKe/KAnim_GUI/releases/latest)
+[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-https://github.com/user-attachments/assets/b1877eb9-6db7-4561-a3bf-86b44f2fe261
+无需安装游戏本体即可完成普通 KAnim/SCML 转换；下载自包含发布包后解压运行即可。高级 CLI 兼容模式可选接入 `kanimal-cli.exe`。
+
+> [下载最新版本](https://github.com/ChiYuKe/KAnim_GUI/releases/latest) · [查看构建状态](https://github.com/ChiYuKe/KAnim_GUI/actions)
+
+## 界面预览
+
+### 转换工作台
+
+集中完成文件导入、输出设置、批量转换、进度查看和覆盖保护。
+
+![KAnim Studio 转换工作台](docs/images/conversion-workspace.png)
+
+### KAnim 预览器
+
+浏览 Build、Symbol、Frame、Animation 和 Element 结构，并实时播放、定位和检查动画元素。
+
+![KAnim Studio KAnim 预览器](docs/images/preview-workspace.png)
+
+### 颜色调整
+
+按“颜色 → 效果 → 应用范围”三步调整预览颜色，可控制混合模式、强度以及当前帧、动画序列或整个预览的作用范围。
+
+![KAnim Studio 颜色调整面板](docs/images/color-adjustment.png)
 
 ## 功能
 
-- KAnim 转 SCML：`.png` + `_anim.bytes` + `_build.bytes` 转出 Spriter `.scml`
-- SCML 转 KAnim：`.scml` 转回 ONI 可用的 KAnim 资源
-- 批量转换：自动配对同名 `png/anim/build` 文件组
-- 拖放导入：直接把资源文件拖进窗口
-- 自动日志：转换过程自动写入 log 文件，便于排查失败原因
-- 转换保护：批量进度显示、失败报告和覆盖已有输出前确认
-- KAnim 预览器：查看 build/symbol/frame/animation 结构，播放动画并检查帧元素
-- 内置解码/诊断/转换：直接读取 `_anim.bytes` / `_build.bytes`，支持 KAnim 与 SCML 双向转换，并检查引用、计数、UV、颜色和矩阵异常
-- ONI 资源桥客户端：连接本机 ONI Mod，查看游戏已加载的动画资源
-- 预览辅助：帧跳转、元素高亮、原点/包围盒显示、缩放和平移
-- `.txt` 兼容：可选将 `_anim.txt` / `_build.txt` 自动复制为 `.bytes`
+- **双向转换**：`.png` + `_anim.bytes` + `_build.bytes` 转 Spriter `.scml`，也可将 `.scml` 转回 ONI 可用的 KAnim 资源
+- **批量工作流**：自动配对同名资源组，显示实时进度，输出前确认覆盖，并为失败任务生成汇总报告
+- **拖放导入**：可直接把 KAnim 或 SCML 文件拖进工作台，减少重复选择文件
+- **KAnim 预览器**：浏览 Build、Symbol、Frame、Animation、Element 结构，播放动画并检查元素属性
+- **预览编辑与导出**：支持元素高亮、原点/包围盒、颜色混合、PNG/GIF 导出，以及保存修改后的完整 KAnim 包
+- **结构诊断**：检查引用、计数、UV、颜色和矩阵异常，并生成便于定位问题的报告
+- **内置转换内核**：没有 `kanimal-cli.exe` 时仍可完成常用 KAnim/SCML 双向转换
+- **ONI 资源桥**：连接本机 ONI Mod，搜索、预览并导出游戏当前加载的 KAnim/Sprite 资源
+- **日志与设置持久化**：记录转换命令和错误信息，常用路径、主题、导出和通知选项自动保存
+- **`.txt` 兼容**：可选将 `_anim.txt` / `_build.txt` 自动复制为 `.bytes`
 
 ## 依赖
 
@@ -101,7 +122,7 @@ example_build.bytes
 
 ## 预览器
 
-点击顶部实验/预览入口可打开 KAnim 预览窗口。预览器支持：
+点击左侧导航中的“预览”即可进入 KAnim 预览器。可以直接拖入完整资源包，也可以通过“文件 → 打开”选择文件。预览器支持：
 
 - 打开 `.png`、`_anim.bytes`、`_build.bytes`
 - 查看 Build、Symbol、Frame、Animation、Element 树
@@ -113,7 +134,8 @@ example_build.bytes
 - 原点和包围盒叠加显示
 - 鼠标滚轮缩放、左键拖动平移、双击恢复视图
 - 导出或替换选中的 Symbol/Frame 图片
-- 将当前修改后的完整 KAnim 包保存回原始 PNG、\`_build.bytes\` 和 \`_anim.bytes\`
+- 使用“颜色调整”按颜色、混合效果和应用范围修改当前预览
+- 将当前修改后的完整 KAnim 包保存回 PNG、`_build.bytes` 和 `_anim.bytes`
 - 诊断当前 KAnim 包并生成结构报告
 
 ## ONI 资源桥
