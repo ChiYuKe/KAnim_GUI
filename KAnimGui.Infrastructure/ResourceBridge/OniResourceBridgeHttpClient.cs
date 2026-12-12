@@ -32,7 +32,10 @@ public sealed class OniResourceBridgeHttpClient : IResourceBridgeClient
             this.httpClient.Timeout = Timeout.InfiniteTimeSpan;
     }
 
-    public async Task<BridgeSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
+    public Task<BridgeSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default) =>
+        GetSnapshotAsync(cancellationToken, requireReady: false);
+
+    public async Task<BridgeSnapshot> GetSnapshotAsync(CancellationToken cancellationToken, bool requireReady)
     {
         using var overallTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         overallTimeout.CancelAfter(SnapshotProbeTimeout);
@@ -53,6 +56,10 @@ public sealed class OniResourceBridgeHttpClient : IResourceBridgeClient
                         baseUrl,
                         "status",
                         candidateTimeout.Token).ConfigureAwait(false);
+                    if (requireReady && (!status.Ok || !status.AssetsReady))
+                        throw new InvalidOperationException("游戏资源尚未就绪。");
+                    // Only discovery needs a short timeout. The catalog shares the overall deadline.
+                    candidateTimeout.CancelAfter(Timeout.InfiniteTimeSpan);
                     AnimationListDto animations = await GetJsonAsync<AnimationListDto>(
                         baseUrl,
                         "assets/anims",

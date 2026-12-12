@@ -139,6 +139,33 @@ public sealed class ResourceBridgeInfrastructureTests
     }
 
     [Fact]
+    public async Task AutoConnect_WaitsForReadyBeforeRequestingAssets()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            bool ready = false;
+            int calls = 0;
+            using var http = new HttpClient(new StubHttpMessageHandler(request =>
+            {
+                calls++;
+                return JsonResponse(request.RequestUri!.AbsolutePath switch
+                {
+                    "/status" => JsonSerializer.Serialize(new { ok = true, assetsReady = ready }),
+                    "/assets/anims" => "{\"ok\":true,\"items\":[{\"id\":\"one\",\"name\":\"one\"}]}",
+                    _ => "{\"ok\":true,\"items\":[]}"
+                });
+            }));
+            var client = new OniResourceBridgeHttpClient(http, new LocalApplicationPathProvider(root, root));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetSnapshotAsync(default, requireReady: true));
+            Assert.Equal(1, calls);
+            ready = true;
+            Assert.Single((await client.GetSnapshotAsync(default, requireReady: true)).AllResources);
+        }
+        finally { DeleteTempDirectory(root); }
+    }
+
+    [Fact]
     public async Task HttpClient_UsesStatusFileEscapesResourceQueryAndSupportsMissingOptionalEndpoints()
     {
         string root = CreateTempDirectory();
