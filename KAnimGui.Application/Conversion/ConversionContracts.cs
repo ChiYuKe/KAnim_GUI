@@ -18,12 +18,6 @@ public sealed record ScmlToKanimRequest(
     bool Debone)
     : ConversionRequest(OutputDirectory);
 
-public sealed record ProcessExecutionResult(
-    bool Succeeded,
-    int ExitCode,
-    string? ErrorMessage,
-    bool WasCanceled);
-
 public sealed record ConversionExecutionResult(
     bool Succeeded,
     string? OutputDirectory,
@@ -48,15 +42,6 @@ public sealed record OperationEvent(
     double? Progress = null,
     string? Stage = null,
     Exception? Exception = null);
-
-public interface IProcessRunner
-{
-    Task<ProcessExecutionResult> RunAsync(
-        string executablePath,
-        IReadOnlyList<string> arguments,
-        IProgress<OperationEvent>? progress = null,
-        CancellationToken cancellationToken = default);
-}
 
 public interface IConversionService
 {

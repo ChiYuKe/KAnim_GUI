@@ -44,8 +44,6 @@ public partial class SettingsWorkspace : UserControl
         EnableFeatureCheckBox.IsChecked = Properties.Default.OpenFolderAfterConvert;
         NoSuccessPopupCheckBox.IsChecked = Properties.Default.NoSuccessPopup;
         EnableTxtToBytesCheckBox.IsChecked = Properties.Default.EnableTxtToBytes;
-        UseCustomKsePathCheckBox.IsChecked = Properties.Default.UseCustomKsePath;
-        CustomKsePathTextBox.Text = Properties.Default.CustomKsePath;
         McpServerPathTextBox.Text = Properties.Default.McpServerPath;
         McpAllowedRootsTextBox.Text = Properties.Default.McpAllowedRoots;
         McpConfigPathTextBlock.Text = $"客户端配置自动保存到：{McpConfigurationWriter.ConfigPath}";
@@ -87,11 +85,6 @@ public partial class SettingsWorkspace : UserControl
         }
     }
 
-    private void CustomKsePathTextBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        QueueTextAutoSave();
-    }
-
     private void McpTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         QueueTextAutoSave();
@@ -125,8 +118,6 @@ public partial class SettingsWorkspace : UserControl
         Properties.Default.OpenFolderAfterConvert = EnableFeatureCheckBox.IsChecked == true;
         Properties.Default.NoSuccessPopup = NoSuccessPopupCheckBox.IsChecked == true;
         Properties.Default.EnableTxtToBytes = EnableTxtToBytesCheckBox.IsChecked == true;
-        Properties.Default.UseCustomKsePath = UseCustomKsePathCheckBox.IsChecked == true;
-        Properties.Default.CustomKsePath = CustomKsePathTextBox.Text;
         Properties.Default.McpServerPath = McpServerPathTextBox.Text;
         Properties.Default.McpAllowedRoots = McpAllowedRootsTextBox.Text;
         Properties.Default.Save();
@@ -135,19 +126,6 @@ public partial class SettingsWorkspace : UserControl
         if (notifyRuntime)
         {
             settingsSaved?.Invoke();
-        }
-    }
-
-    private void BrowseKseButton_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Filter = "可执行文件 (*.exe)|*.exe|所有文件 (*.*)|*.*"
-        };
-        Window? owner = Window.GetWindow(this);
-        if (owner is not null && dialog.ShowDialog(owner) == true)
-        {
-            CustomKsePathTextBox.Text = dialog.FileName;
         }
     }
 

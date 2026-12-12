@@ -6,42 +6,64 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using KAnimGui.Core.Kanim;
 using KanimLib;
 using DrawingColor = System.Drawing.Color;
 
 namespace KAnimGui.KAnimCore
 {
-    public static class ScmlToKanimExporter
+    public static partial class ScmlToKanimExporter
     {
         public static ScmlToKanimResult Export(string scmlPath, string outputDirectory)
+            => Export(scmlPath, outputDirectory, false, false);
+
+        public static ScmlToKanimResult Export(string scmlPath, string outputDirectory, bool interpolate, bool debone)
+            => Read(scmlPath, interpolate, debone, (build, anim, bitmap) => WritePackage(outputDirectory, build, anim, bitmap));
+
+        // Editors can consume the sampled frames and atlas without writing a KAnim package.
+        // Keep timeline identity separate from symbols: several tracks can use the same PNG.
+        internal static T Read<T>(string scmlPath, bool interpolate, bool debone, Func<KBuild, KAnim, Bitmap, T> consume,
+            Dictionary<KAnimElement, string>? layers = null)
         {
             if (!File.Exists(scmlPath))
             {
                 throw new FileNotFoundException("SCML 文件不存在。", scmlPath);
             }
 
-            Directory.CreateDirectory(outputDirectory);
-
-            var document = XDocument.Load(scmlPath);
-            var folder = document.Root?.Elements("folder").FirstOrDefault()
-                ?? throw new InvalidDataException("SCML 中缺少 <folder>。");
-            var entity = document.Root.Elements("entity").FirstOrDefault()
-                ?? throw new InvalidDataException("SCML 中缺少 <entity>。");
+            var root = XDocument.Load(scmlPath).Element("spriter_data") ?? throw new InvalidDataException("无效的 SCML 工程。");
+            if (root.Elements("entity").Count() != 1) throw new InvalidDataException("SCML 必须包含一个 entity。");
+            var entity = root.Element("entity")!;
+            if (!entity.Elements("animation").Any()) throw new InvalidDataException("SCML 工程中没有动画。");
 
             var scmlDirectory = Path.GetDirectoryName(Path.GetFullPath(scmlPath)) ?? Environment.CurrentDirectory;
-            var files = ReadFiles(folder, scmlDirectory);
             var buildName = GetAttr(entity, "name", Path.GetFileNameWithoutExtension(scmlPath));
             if (string.IsNullOrWhiteSpace(buildName) || buildName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 throw new InvalidDataException("SCML 实体名称不能用作输出文件名。");
-            var atlas = PackAtlas(files.Values.Where(file => file.Image != null).ToList());
-            var build = BuildKanimBuild(buildName, files, atlas);
-            var anim = BuildKanimAnim(entity, files);
+            var files = new Dictionary<int, ScmlFile>();
+            try
+            {
+                ReadFiles(root, entity, scmlDirectory, files);
+                var anim = BuildKanimAnim(entity, files, new(interpolate, debone), layers);
+                var atlas = PackAtlas(files.Values.ToList());
+                using var bitmap = atlas.Bitmap;
+                var build = BuildKanimBuild(buildName, files, atlas);
+                return consume(build, anim, bitmap);
+            }
+            finally
+            {
+                foreach (var file in files.Values) file.Image.Dispose();
+            }
+        }
 
+        private static ScmlToKanimResult WritePackage(string outputDirectory, KBuild build, KAnim anim, Bitmap bitmap)
+        {
+            var buildName = build.Name;
+            Directory.CreateDirectory(outputDirectory);
             var pngPath = Path.Combine(outputDirectory, $"{buildName}.png");
             var buildPath = Path.Combine(outputDirectory, $"{buildName}_build.bytes");
             var animPath = Path.Combine(outputDirectory, $"{buildName}_anim.bytes");
 
-            atlas.Bitmap.Save(pngPath, ImageFormat.Png);
+            bitmap.Save(pngPath, ImageFormat.Png);
             if (!KAnimBinaryFileCodec.WriteBuild(buildPath, build))
             {
                 throw new IOException("写入 build.bytes 失败。");
@@ -52,50 +74,31 @@ namespace KAnimGui.KAnimCore
                 throw new IOException("写入 anim.bytes 失败。");
             }
 
-            foreach (var file in files.Values)
-            {
-                file.Image?.Dispose();
-            }
-
-            atlas.Bitmap.Dispose();
-
             return new ScmlToKanimResult(pngPath, buildPath, animPath);
         }
 
-        private static Dictionary<int, ScmlFile> ReadFiles(XElement folder, string scmlDirectory)
+        private static void ReadFiles(XElement root, XElement entity, string directory, Dictionary<int, ScmlFile> files)
         {
-            var files = new Dictionary<int, ScmlFile>();
-            foreach (var fileNode in folder.Elements("file"))
+            string Resolve(string name) => ScmlSpriteIndex.ResolvePath(directory, name)
+                ?? throw new InvalidDataException($"工程图片缺失或路径不可用：{name}");
+            bool IsPlaceholder(string name)
             {
-                var id = GetInt(fileNode, "id");
-                var name = GetRequiredAttr(fileNode, "name");
-                var width = GetInt(fileNode, "width");
-                var height = GetInt(fileNode, "height");
-                var pivotX = GetFloat(fileNode, "pivot_x", 0f);
-                var pivotY = GetFloat(fileNode, "pivot_y", 1f);
-                var sourcePath = Path.Combine(scmlDirectory, name);
-                Bitmap? image = null;
-                if (File.Exists(sourcePath))
-                {
-                    image = new Bitmap(sourcePath);
-                    width = image.Width;
-                    height = image.Height;
-                }
-
-                files[id] = new ScmlFile(id, name, GetSpriteBaseName(name), GetSpriteFrameNumber(name), width, height, pivotX, pivotY, image);
+                using var pixel = new Bitmap(Resolve(name));
+                return pixel.Width == 1 && pixel.Height == 1 && pixel.GetPixel(0, 0).A == 0;
             }
 
-            return files;
+            foreach (var sprite in ScmlSpriteIndex.Resolve(root, entity, IsPlaceholder))
+            {
+                var pivotX = GetFloat(sprite.File, "pivot_x", 0f);
+                var pivotY = GetFloat(sprite.File, "pivot_y", 1f);
+                var image = new Bitmap(Resolve(sprite.Name));
+                files.Add(sprite.Id, new ScmlFile(sprite.Id, sprite.Symbol, sprite.Frame,
+                    image.Width, image.Height, pivotX, pivotY, image));
+            }
         }
 
         private static PackedAtlas PackAtlas(List<ScmlFile> files)
         {
-            if (files.Count == 0)
-            {
-                var empty = new Bitmap(1, 1, PixelFormat.Format32bppArgb);
-                return new PackedAtlas(empty, new Dictionary<int, Rectangle>());
-            }
-
             var maxWidth = Math.Max(64, NextPowerOfTwo((int)Math.Ceiling(Math.Sqrt(files.Sum(file => file.Width * file.Height)))));
             maxWidth = Math.Min(4096, Math.Max(maxWidth, files.Max(file => file.Width)));
 
@@ -125,11 +128,6 @@ namespace KAnimGui.KAnimCore
                 graphics.Clear(DrawingColor.Transparent);
                 foreach (var file in files)
                 {
-                    if (file.Image == null)
-                    {
-                        continue;
-                    }
-
                     graphics.DrawImage(file.Image, positions[file.Id]);
                 }
             }
@@ -146,7 +144,6 @@ namespace KAnimGui.KAnimCore
             };
 
             foreach (var group in files.Values
-                         .Where(file => file.Image != null)
                          .GroupBy(file => file.SymbolName)
                          .OrderBy(group => group.Key, StringComparer.Ordinal))
             {
@@ -189,7 +186,8 @@ namespace KAnimGui.KAnimCore
             return build;
         }
 
-        private static KAnim BuildKanimAnim(XElement entity, IReadOnlyDictionary<int, ScmlFile> files)
+        private static KAnim BuildKanimAnim(XElement entity, IReadOnlyDictionary<int, ScmlFile> files, SamplingOptions options,
+            Dictionary<KAnimElement, string>? layers)
         {
             var anim = new KAnim
             {
@@ -199,45 +197,24 @@ namespace KAnimGui.KAnimCore
             foreach (var animationNode in entity.Elements("animation"))
             {
                 var bankName = GetRequiredAttr(animationNode, "name");
-                var interval = GetAnimationInterval(animationNode);
+                var sampler = new ScmlAnimationSampler(animationNode, options, files);
                 var bank = new KAnimBank(anim)
                 {
                     Name = bankName,
                     Hash = bankName.KHash(),
-                    Rate = interval > 0 ? 1000f / interval : 30f
+                    Rate = sampler.Rate
                 };
 
                 anim.SymbolNames[bank.Hash] = bankName;
-                var timelines = animationNode.Elements("timeline")
-                    .ToDictionary(timeline => GetInt(timeline, "id"));
-                var mainline = animationNode.Element("mainline")
-                    ?? throw new InvalidDataException($"动画 {bankName} 缺少 <mainline>。");
-
-                foreach (var keyNode in mainline.Elements("key").OrderBy(key => GetInt(key, "id")))
+                foreach (var objects in sampler.Frames())
                 {
                     var frame = new KAnimFrame(bank);
                     var bounds = new BoundsAccumulator();
-                    foreach (var objectRef in keyNode.Elements("object_ref")
-                                 .OrderByDescending(node => GetInt(node, "z_index", 0)))
+                    foreach (var (fileId, pose, layer) in objects)
                     {
-                        var timelineId = GetInt(objectRef, "timeline");
-                        var keyId = GetInt(objectRef, "key");
-                        if (!timelines.TryGetValue(timelineId, out var timeline))
-                        {
-                            continue;
-                        }
-
-                        var timelineKey = timeline.Elements("key").FirstOrDefault(key => GetInt(key, "id") == keyId);
-                        var objectNode = timelineKey?.Element("object");
-                        if (objectNode == null)
-                        {
-                            continue;
-                        }
-
-                        var fileId = GetInt(objectNode, "file");
                         if (!files.TryGetValue(fileId, out var file))
                         {
-                            continue;
+                            throw new InvalidDataException($"动画 {bankName} 引用了不存在的图片 {fileId}。");
                         }
 
                         var symbolHash = file.SymbolName.KHash();
@@ -247,26 +224,27 @@ namespace KAnimGui.KAnimCore
                             FrameNumber = file.FrameNumber,
                             FolderHash = symbolHash,
                             Flags = 0,
-                            Alpha = GetFloat(objectNode, "a", 1f),
+                            Alpha = pose.Alpha,
                             Blue = 1f,
                             Green = 1f,
                             Red = 1f,
-                            M02 = GetFloat(objectNode, "x", 0f) * 2f,
-                            M12 = -GetFloat(objectNode, "y", 0f) * 2f,
+                            M02 = pose.X * 2f,
+                            M12 = -pose.Y * 2f,
                             Unused = 0f
                         };
 
-                        var angle = GetFloat(objectNode, "angle", 0f) * MathF.PI / 180f;
-                        var scaleX = GetFloat(objectNode, "scale_x", 1f);
-                        var scaleY = GetFloat(objectNode, "scale_y", 1f);
+                        var angle = pose.Angle * MathF.PI / 180f;
+                        var scaleX = pose.ScaleX;
+                        var scaleY = pose.ScaleY;
                         element.M00 = scaleX * MathF.Cos(angle);
                         element.M10 = scaleX * -MathF.Sin(angle);
                         element.M01 = scaleY * MathF.Sin(angle);
                         element.M11 = scaleY * MathF.Cos(angle);
 
                         frame.Elements.Add(element);
+                        layers?.Add(element, layer);
                         anim.SymbolNames[symbolHash] = file.SymbolName;
-                        bounds.Include(GetFloat(objectNode, "x", 0f), GetFloat(objectNode, "y", 0f), file.Width, file.Height, scaleX, scaleY);
+                        bounds.Include(pose.X, pose.Y, file.Width, file.Height, scaleX, scaleY);
                     }
 
                     frame.ElementCount = frame.Elements.Count;
@@ -288,36 +266,6 @@ namespace KAnimGui.KAnimCore
             return anim;
         }
 
-        private static int GetAnimationInterval(XElement animationNode)
-        {
-            if (animationNode.Attribute("interval") != null)
-            {
-                return GetInt(animationNode, "interval");
-            }
-
-            var keys = animationNode.Element("mainline")?.Elements("key").OrderBy(key => GetInt(key, "id")).ToList();
-            if (keys == null || keys.Count < 2)
-            {
-                return Math.Max(1, GetInt(animationNode, "length", 1000));
-            }
-
-            return Math.Max(1, GetInt(keys[1], "time") - GetInt(keys[0], "time"));
-        }
-
-        private static string GetSpriteBaseName(string fileName)
-        {
-            var name = Path.GetFileNameWithoutExtension(fileName);
-            var index = name.LastIndexOf('_');
-            return index > 0 && int.TryParse(name[(index + 1)..], out _) ? name[..index] : name;
-        }
-
-        private static int GetSpriteFrameNumber(string fileName)
-        {
-            var name = Path.GetFileNameWithoutExtension(fileName);
-            var index = name.LastIndexOf('_');
-            return index > 0 && int.TryParse(name[(index + 1)..], out var frameNumber) ? frameNumber : 0;
-        }
-
         private static int NextPowerOfTwo(int value)
         {
             var result = 1;
@@ -335,26 +283,23 @@ namespace KAnimGui.KAnimCore
         private static string GetAttr(XElement element, string name, string defaultValue) =>
             element.Attribute(name)?.Value ?? defaultValue;
 
-        private static int GetInt(XElement element, string name, int defaultValue = 0) =>
-            int.TryParse(element.Attribute(name)?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                ? value
-                : defaultValue;
-
-        private static float GetFloat(XElement element, string name, float defaultValue = 0f) =>
-            float.TryParse(element.Attribute(name)?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-                ? value
-                : defaultValue;
+        private static float GetFloat(XElement element, string name, float defaultValue = 0f)
+        {
+            if (element.Attribute(name) is not { } attribute) return defaultValue;
+            if (float.TryParse(attribute.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && float.IsFinite(value))
+                return value;
+            throw new InvalidDataException($"节点 <{element.Name}> 的 {name} 数值无效：{attribute.Value}。");
+        }
 
         private sealed record ScmlFile(
             int Id,
-            string FileName,
             string SymbolName,
             int FrameNumber,
             int Width,
             int Height,
             float PivotX,
             float PivotY,
-            Bitmap? Image);
+            Bitmap Image);
 
         private sealed record PackedAtlas(Bitmap Bitmap, IReadOnlyDictionary<int, Rectangle> Positions);
 

@@ -12,7 +12,7 @@ namespace KAnimGui.KAnimCore
     public static partial class KAnimToScmlExporter
     {
         private static string ExportData(KAnimDataPackage package, string outputDirectory, string baseName,
-            Action<System.Drawing.Rectangle?, string> writeImage)
+            Func<KFrame?, string, System.Drawing.Size> writeImage, bool strictOrder = false)
         {
             Directory.CreateDirectory(outputDirectory);
             if (package.Build != null && package.Anim != null)
@@ -20,7 +20,7 @@ namespace KAnimGui.KAnimCore
                 package.Anim.RepairStringsFromBuild(package.Build);
             }
 
-            var fileMap = BuildFileMap(package, outputDirectory, writeImage);
+            var fileMap = BuildFileMap(package, outputDirectory, writeImage, strictOrder);
             var root = new XElement(
                 "spriter_data",
                 new XAttribute("scml_version", "1.0"),
@@ -36,7 +36,7 @@ namespace KAnimGui.KAnimCore
         }
 
         private static ScmlFileMap BuildFileMap(KAnimDataPackage package, string outputDirectory,
-            Action<System.Drawing.Rectangle?, string> writeImage)
+            Func<KFrame?, string, System.Drawing.Size> writeImage, bool strictOrder)
         {
             var folder = new XElement("folder", new XAttribute("id", 0));
             var files = new Dictionary<(int SymbolHash, int FrameNumber), ScmlFileRef>();
@@ -44,19 +44,18 @@ namespace KAnimGui.KAnimCore
 
             if (package.Build != null)
             {
-                foreach (var symbol in package.Build.Symbols)
+                IEnumerable<KSymbol> symbols = package.Build.Symbols;
+                if (strictOrder) symbols = symbols.OrderBy(s => s.Name, StringComparer.Ordinal);
+                foreach (var symbol in symbols)
                 {
-                    foreach (var frame in symbol.Frames)
+                    IEnumerable<KFrame> frames = symbol.Frames;
+                    if (strictOrder) frames = frames.OrderBy(f => f.Index);
+                    foreach (var frame in frames)
                     {
                         var fileName = $"{NormalizeFileName(symbol.Name)}_{frame.Index}.png";
-                        var size = GetFrameExportSize(frame, package.TextureWidth, package.TextureHeight);
+                        var size = writeImage(frame, Path.Combine(outputDirectory, fileName));
                         var width = size.Width;
                         var height = size.Height;
-
-                        var rect = package.TextureWidth is int textureWidth && package.TextureHeight is int textureHeight
-                            ? GetFrameExportRectangle(frame, textureWidth, textureHeight)
-                            : (System.Drawing.Rectangle?)null;
-                        writeImage(rect, Path.Combine(outputDirectory, fileName));
 
                         var fileId = nextFileId++;
                         folder.Add(new XElement(
@@ -65,7 +64,7 @@ namespace KAnimGui.KAnimCore
                             new XAttribute("name", fileName),
                             new XAttribute("width", width),
                             new XAttribute("height", height),
-                            new XAttribute("pivot_x", Format(frame.SpriterPivotX)),
+                            new XAttribute("pivot_x", Format(frame.PivotWidth == 0 ? 0 : frame.SpriterPivotX)),
                             new XAttribute("pivot_y", Format(GetSpriterPivotY(frame)))));
 
                         files[(symbol.Hash, frame.Index)] = new ScmlFileRef(0, fileId);
@@ -83,7 +82,6 @@ namespace KAnimGui.KAnimCore
 
             if (package.Anim != null)
             {
-                int? placeholderFileId = null;
                 foreach (var element in package.Anim.Banks.SelectMany(bank => bank.Frames).SelectMany(frame => frame.Elements))
                 {
                     var key = (element.SymbolHash, element.FrameNumber);
@@ -105,17 +103,17 @@ namespace KAnimGui.KAnimCore
                     var fileName = $"{NormalizeFileName(symbolName)}_{element.FrameNumber}.png";
                     writeImage(null, Path.Combine(outputDirectory, fileName));
 
-                    placeholderFileId ??= nextFileId == 0 ? 0 : nextFileId + 1;
+                    var placeholderFileId = nextFileId++;
                     folder.Add(new XElement(
                         "file",
-                        new XAttribute("id", placeholderFileId.Value),
+                        new XAttribute("id", placeholderFileId),
                         new XAttribute("name", fileName),
                         new XAttribute("width", 1),
                         new XAttribute("height", 1),
                         new XAttribute("pivot_x", 0),
                         new XAttribute("pivot_y", 0)));
 
-                    files[key] = new ScmlFileRef(0, placeholderFileId.Value);
+                    files[key] = new ScmlFileRef(0, placeholderFileId);
                 }
             }
 
@@ -269,6 +267,7 @@ namespace KAnimGui.KAnimCore
                         new XAttribute("key", frameIndex),
                         new XAttribute("z_index", frame.Elements.Count - elementIndex)));
 
+                    var transform = GetTransform(element);
                     timelines[timelineName].Add(new XElement(
                         "key",
                         new XAttribute("id", frameIndex),
@@ -279,9 +278,9 @@ namespace KAnimGui.KAnimCore
                             new XAttribute("file", fileRef.FileId),
                             new XAttribute("x", Format(element.M02 / 2.0)),
                             new XAttribute("y", Format(-element.M12 / 2.0)),
-                            new XAttribute("angle", Format(GetTransform(element).Angle)),
-                            new XAttribute("scale_x", Format(GetTransform(element).ScaleX)),
-                            new XAttribute("scale_y", Format(GetTransform(element).ScaleY)),
+                            new XAttribute("angle", Format(transform.Angle)),
+                            new XAttribute("scale_x", Format(transform.ScaleX)),
+                            new XAttribute("scale_y", Format(transform.ScaleY)),
                             new XAttribute("a", Format(Math.Clamp(element.Alpha, 0, 1))))));
                 }
 
@@ -371,9 +370,11 @@ namespace KAnimGui.KAnimCore
                 scaleY *= -1;
             }
 
-            var sinApprox = 0.5 * (element.M01 / scaleY - element.M10 / scaleX);
-            var cosApprox = 0.5 * (element.M00 / scaleX + element.M11 / scaleY);
-            var angle = Math.Atan2(sinApprox, cosApprox);
+            // A hidden sprite can collapse one axis. Recover rotation from the surviving axis.
+            var angle = scaleX == 0 ? (scaleY == 0 ? 0 : Math.Atan2(element.M01, element.M11))
+                : scaleY == 0 ? Math.Atan2(-element.M10, element.M00)
+                : Math.Atan2(element.M01 / scaleY - element.M10 / scaleX,
+                    element.M00 / scaleX + element.M11 / scaleY);
             if (angle < 0)
             {
                 angle += 2 * Math.PI;
@@ -441,8 +442,9 @@ namespace KAnimGui.KAnimCore
             return new string(chars);
         }
 
-        private static string Format(double value) =>
-            value.ToString("0.###############", CultureInfo.InvariantCulture);
+        private static string Format(double value) => double.IsFinite(value)
+            ? value.ToString("0.###############", CultureInfo.InvariantCulture)
+            : throw new InvalidDataException("动画包含无效的坐标、透明度或变换值。");
 
         private sealed record ScmlFileRef(int FolderId, int FileId);
 

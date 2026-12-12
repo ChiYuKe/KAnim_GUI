@@ -579,7 +579,8 @@
                                             IsChecked="{Binding StrictMode}" />
                                         <CheckBox
                                             x:Name="StrictOrderCheckBox"
-                                            Content="严格文件顺序"
+                                            Content="按帧号排序"
+                                            ToolTip="按符号名和帧号分配 SCML 文件编号"
                                             IsChecked="{Binding StrictOrder}" />
                                         </WrapPanel>
                                     </Grid>

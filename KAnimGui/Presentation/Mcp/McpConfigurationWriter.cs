@@ -32,7 +32,7 @@ internal static class McpConfigurationWriter
         }
     }
 
-    public static string BuildJson(string configuredServerPath, string allowedRoots)
+    public static string BuildJson(string configuredServerPath, string allowedRoots, string[]? arguments = null)
     {
         string command = ResolveServerPath(configuredServerPath);
         var configuration = new
@@ -42,7 +42,7 @@ internal static class McpConfigurationWriter
                 kanimStudio = new
                 {
                     command,
-                    args = Array.Empty<string>(),
+                    args = arguments ?? Array.Empty<string>(),
                     env = new
                     {
                         KANIM_MCP_ALLOWED_ROOTS = allowedRoots ?? string.Empty

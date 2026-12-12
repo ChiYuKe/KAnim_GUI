@@ -38,11 +38,12 @@ namespace KAnimGui.Core
                 return new KanimFileSetValidation(false, "Build文件名应以 _build 结尾。");
             }
 
-            var pngBase = NormalizePngBaseName(Path.GetFileNameWithoutExtension(pngPath));
+            var pngBase = Path.GetFileNameWithoutExtension(pngPath);
             var animBase = TrimSuffix(Path.GetFileNameWithoutExtension(animPath), "_anim");
             var buildBase = TrimSuffix(Path.GetFileNameWithoutExtension(buildPath), "_build");
 
-            if (!string.Equals(pngBase, animBase, StringComparison.OrdinalIgnoreCase) ||
+            if (!(string.Equals(pngBase, animBase, StringComparison.OrdinalIgnoreCase) ||
+                  string.Equals(NormalizePngBaseName(pngBase), animBase, StringComparison.OrdinalIgnoreCase)) ||
                 !string.Equals(animBase, buildBase, StringComparison.OrdinalIgnoreCase))
             {
                 return new KanimFileSetValidation(false, "PNG、Anim、Build 的基础文件名不一致，请确认是否为同一套资源。");
@@ -54,14 +55,6 @@ namespace KAnimGui.Core
         public static IEnumerable<KanimFileSet> FindFileSets(string folderPath, bool allowTxt)
         {
             var files = Directory.EnumerateFiles(folderPath, "*.*", SearchOption.TopDirectoryOnly).ToList();
-            var pngFiles = files
-                .Where(path => Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
-                .GroupBy(path => NormalizePngBaseName(Path.GetFileNameWithoutExtension(path)), StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(
-                    group => group.Key,
-                    group => group.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).First(),
-                    StringComparer.OrdinalIgnoreCase);
-
             var animFiles = files
                 .Where(path => IsAnimFile(path, allowTxt))
                 .GroupBy(path => TrimSuffix(Path.GetFileNameWithoutExtension(path), "_anim"), StringComparer.OrdinalIgnoreCase)
@@ -71,6 +64,16 @@ namespace KAnimGui.Core
                 .Where(path => IsBuildFile(path, allowTxt))
                 .GroupBy(path => TrimSuffix(Path.GetFileNameWithoutExtension(path), "_build"), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => ChoosePreferredKanimDataFile(group), StringComparer.OrdinalIgnoreCase);
+
+            // A numeric suffix may be part of the resource name. Reserve exact matches first.
+            var pngFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in files.Where(p => p.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                         .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileNameWithoutExtension(path);
+                if (animFiles.ContainsKey(name) && buildFiles.ContainsKey(name)) pngFiles[name] = path;
+                else pngFiles.TryAdd(NormalizePngBaseName(name), path);
+            }
 
             foreach (var pair in animFiles.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
             {

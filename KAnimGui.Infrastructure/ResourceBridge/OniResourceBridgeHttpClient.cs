@@ -21,12 +21,15 @@ public sealed class OniResourceBridgeHttpClient : IResourceBridgeClient
 
     private readonly HttpClient httpClient;
     private readonly IApplicationPathProvider paths;
+    private readonly string statusTemp;
 
-    public OniResourceBridgeHttpClient(HttpClient httpClient, IApplicationPathProvider paths)
+    public OniResourceBridgeHttpClient(HttpClient httpClient, IApplicationPathProvider paths, string? statusTemp = null)
     {
+        this.statusTemp = statusTemp ?? Path.GetTempPath();
         this.httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         this.paths = paths ?? throw new ArgumentNullException(nameof(paths));
-        this.httpClient.Timeout = Timeout.InfiniteTimeSpan;
+        if (this.httpClient.Timeout != Timeout.InfiniteTimeSpan)
+            this.httpClient.Timeout = Timeout.InfiniteTimeSpan;
     }
 
     public async Task<BridgeSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
@@ -263,7 +266,7 @@ public sealed class OniResourceBridgeHttpClient : IResourceBridgeClient
         yield return paths.StatusFilePath;
 
         // Older bundled bridge builds write this file to the system temp directory.
-        string legacyPath = Path.Combine(Path.GetTempPath(), "KAnimGui.ONIResourceBridge.json");
+        string legacyPath = Path.Combine(statusTemp, "KAnimGui.ONIResourceBridge.json");
         if (!string.Equals(legacyPath, paths.StatusFilePath, StringComparison.OrdinalIgnoreCase))
         {
             yield return legacyPath;

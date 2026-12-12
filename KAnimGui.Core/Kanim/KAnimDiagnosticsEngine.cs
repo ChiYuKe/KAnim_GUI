@@ -10,6 +10,9 @@ namespace KAnimGui.Core.Kanim
     public static class KAnimDiagnosticsEngine
     {
         public static IReadOnlyList<KAnimDiagnostic> Analyze(KAnimDataPackage package)
+            => Analyze(package, null);
+
+        public static IReadOnlyList<KAnimDiagnostic> Analyze(KAnimDataPackage package, Func<int, System.Drawing.Size>? pageSize)
         {
             var diagnostics = new List<KAnimDiagnostic>();
 
@@ -27,7 +30,7 @@ namespace KAnimGui.Core.Kanim
 
             if (package.HasTexture && package.Build != null)
             {
-                AnalyzeTexture(package.TextureWidth!.Value, package.TextureHeight!.Value, package.Build, diagnostics);
+                AnalyzeTexture(package.TextureWidth!.Value, package.TextureHeight!.Value, package.Build, diagnostics, pageSize);
             }
 
             if (diagnostics.Count == 0)
@@ -362,7 +365,8 @@ namespace KAnimGui.Core.Kanim
             int textureWidth,
             int textureHeight,
             KBuild build,
-            List<KAnimDiagnostic> diagnostics)
+            List<KAnimDiagnostic> diagnostics,
+            Func<int, System.Drawing.Size>? pageSize)
         {
             if (textureWidth <= 0 || textureHeight <= 0)
             {
@@ -378,7 +382,8 @@ namespace KAnimGui.Core.Kanim
             {
                 foreach (var frame in symbol.Frames)
                 {
-                    var rect = frame.GetTextureRectangle(textureWidth, textureHeight);
+                    var size = pageSize?.Invoke(frame.ImageIndex) ?? new System.Drawing.Size(textureWidth, textureHeight);
+                    var rect = frame.GetTextureRectangle(size.Width, size.Height);
                     if (rect.Width <= 0 || rect.Height <= 0)
                     {
                         diagnostics.Add(new KAnimDiagnostic(

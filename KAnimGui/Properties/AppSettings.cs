@@ -56,18 +56,6 @@ internal sealed class Properties
         set => Set(value, next => values.EnableTxtToBytes = next);
     }
 
-    public bool UseCustomKsePath
-    {
-        get => Get(() => values.UseCustomKsePath);
-        set => Set(value, next => values.UseCustomKsePath = next);
-    }
-
-    public string CustomKsePath
-    {
-        get => Get(() => values.CustomKsePath);
-        set => Set(value ?? string.Empty, next => values.CustomKsePath = next);
-    }
-
     public string McpServerPath
     {
         get => Get(() => values.McpServerPath);
@@ -334,12 +322,6 @@ internal sealed class Properties
             case nameof(SettingsData.EnableTxtToBytes) when bool.TryParse(value, out bool txtToBytes):
                 target.EnableTxtToBytes = txtToBytes;
                 return true;
-            case nameof(SettingsData.UseCustomKsePath) when bool.TryParse(value, out bool customPath):
-                target.UseCustomKsePath = customPath;
-                return true;
-            case nameof(SettingsData.CustomKsePath):
-                target.CustomKsePath = value;
-                return true;
             case nameof(SettingsData.NoSuccessPopup) when bool.TryParse(value, out bool noPopup):
                 target.NoSuccessPopup = noPopup;
                 return true;
@@ -420,8 +402,6 @@ internal sealed class Properties
         public string Theme { get; set; } = nameof(AppTheme.Light);
         public bool OpenFolderAfterConvert { get; set; }
         public bool EnableTxtToBytes { get; set; }
-        public bool UseCustomKsePath { get; set; }
-        public string CustomKsePath { get; set; } = string.Empty;
         public string McpServerPath { get; set; } = string.Empty;
         public string McpAllowedRoots { get; set; } = DefaultMcpAllowedRoots();
         public bool NoSuccessPopup { get; set; }

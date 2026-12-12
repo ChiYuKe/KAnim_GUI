@@ -58,8 +58,7 @@ public sealed class ConversionTools
         ConversionRequest request,
         CancellationToken cancellationToken)
     {
-        var messages = new List<string>();
-        var progress = new Progress<OperationEvent>(eventInfo => messages.Add(eventInfo.Message));
+        var progress = new ConversionMessages();
         ConversionExecutionResult result = await conversionService
             .ConvertAsync(request, progress, cancellationToken)
             .ConfigureAwait(false);
@@ -70,6 +69,13 @@ public sealed class ConversionTools
             result.ErrorMessage,
             result.UsedBuiltInKernel,
             result.WasCanceled,
-            messages);
+            progress.Messages);
+    }
+
+    // Progress<T> posts asynchronously and can leave completed MCP responses without messages.
+    private sealed class ConversionMessages : IProgress<OperationEvent>
+    {
+        public List<string> Messages { get; } = [];
+        public void Report(OperationEvent value) => Messages.Add(value.Message);
     }
 }

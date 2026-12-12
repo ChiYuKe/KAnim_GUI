@@ -9,20 +9,20 @@ namespace KAnimGui.KAnimCore
 {
     public static partial class KAnimToScmlExporter
     {
-        public static string Export(string texturePath, string buildPath, string animPath, string outputDirectory)
-        {
-            var package = KAnimDecoder.LoadPackage(texturePath, buildPath, animPath);
-            return ExportPackage(package, outputDirectory, Path.GetFileNameWithoutExtension(animPath));
-        }
-
         public static string ExportPackage(KAnimPackage package, string outputDirectory, string baseName)
         {
             var texture = package.Texture;
             var data = new KAnimDataPackage(package.Build, package.Anim, texture?.PixelWidth, texture?.PixelHeight);
-            return ExportData(data, outputDirectory, baseName, (rect, path) =>
+            return ExportData(data, outputDirectory, baseName, (frame, path) =>
             {
-                if (texture != null && rect.HasValue) TryWriteFrameImage(texture, rect.Value, path);
-                else WritePlaceholderPng(path);
+                if (texture != null && frame != null)
+                {
+                    var rect = GetFrameExportRectangle(frame, texture.PixelWidth, texture.PixelHeight);
+                    TryWriteFrameImage(texture, rect, path);
+                    return rect.Size;
+                }
+                WritePlaceholderPng(path);
+                return frame == null ? new System.Drawing.Size(1, 1) : GetFrameExportSize(frame, null, null);
             });
         }
 

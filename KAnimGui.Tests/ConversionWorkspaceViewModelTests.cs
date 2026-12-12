@@ -73,7 +73,9 @@ public sealed class ConversionWorkspaceViewModelTests
             var service = new FakeConversionService();
             using var viewModel = new ConversionWorkspaceViewModel(service, new FakeInputFilePreparer(), new LocalFileSystemGateway())
             {
-                KanimOutputDirectory = root
+                KanimOutputDirectory = root,
+                StrictMode = true,
+                StrictOrder = true
             };
 
             ConversionBatchResult? result = await viewModel.ConvertKanimBatchAsync(root);
@@ -81,7 +83,9 @@ public sealed class ConversionWorkspaceViewModelTests
             Assert.NotNull(result);
             Assert.Single(result!.Results);
             Assert.Single(service.BatchRequests);
-            Assert.IsType<KanimToScmlRequest>(service.BatchRequests[0]);
+            var request = Assert.IsType<KanimToScmlRequest>(service.BatchRequests[0]);
+            Assert.True(request.StrictMode);
+            Assert.True(request.StrictOrder);
         }
         finally
         {
@@ -128,6 +132,41 @@ public sealed class ConversionWorkspaceViewModelTests
             {
                 Directory.Delete(root, true);
             }
+        }
+    }
+
+    [Fact]
+    public async Task ScmlBatch_RejectsDuplicateAndExistingOutputsAndPassesOptions()
+    {
+        var temp = Directory.CreateTempSubdirectory("KAnimBatch-");
+        try
+        {
+            string first = Path.Combine(temp.FullName, "hero.scml");
+            string second = Path.Combine(temp.FullName, "hero_anim.scml");
+            File.WriteAllText(first, "");
+            File.WriteAllText(second, "");
+            var service = new FakeConversionService();
+            using var vm = new ConversionWorkspaceViewModel(service, new FakeInputFilePreparer(), new LocalFileSystemGateway())
+            {
+                ScmlOutputDirectory = temp.FullName,
+                Interpolate = true,
+                Debone = true,
+                ConfirmOverwriteRequested = _ => false
+            };
+            Assert.Null(await vm.ConvertScmlBatchAsync([first, second]));
+            Assert.Empty(service.BatchRequests);
+            temp.CreateSubdirectory("hero");
+            Assert.Null(await vm.ConvertScmlBatchAsync([second]));
+            Assert.Empty(service.BatchRequests);
+            vm.ConfirmOverwriteRequested = _ => true;
+            await vm.ConvertScmlBatchAsync([second]);
+            var request = Assert.IsType<ScmlToKanimRequest>(Assert.Single(service.BatchRequests));
+            Assert.True(request.Interpolate);
+            Assert.True(request.Debone);
+        }
+        finally
+        {
+            temp.Delete(true);
         }
     }
 

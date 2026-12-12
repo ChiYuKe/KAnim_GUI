@@ -29,7 +29,6 @@ public sealed class MainWindowController : IDisposable
     private readonly FrameworkElement root;
     private readonly IServiceProvider serviceProvider;
     private readonly ConversionWorkspaceViewModel conversionViewModel;
-    private readonly IKseExecutableLocator executableLocator;
     private readonly IFileSystemGateway fileSystem;
     private readonly IExternalLauncher externalLauncher;
     private readonly TextBox pngPath;
@@ -62,7 +61,6 @@ public sealed class MainWindowController : IDisposable
         this.serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
         this.fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
         this.externalLauncher = externalLauncher ?? throw new ArgumentNullException(nameof(externalLauncher));
-        executableLocator = serviceProvider.GetRequiredService<IKseExecutableLocator>();
         conversionViewModel = serviceProvider.GetRequiredService<ConversionWorkspaceViewModel>();
         conversionViewModel.ConfirmOverwriteRequested = ConfirmOverwrite;
 
@@ -105,17 +103,6 @@ public sealed class MainWindowController : IDisposable
     public void NotifySettingsChanged()
     {
         conversionViewModel.EnableTxtToBytes = Properties.Default.EnableTxtToBytes;
-        string? ksePath = executableLocator.FindExecutable();
-        if (!string.IsNullOrEmpty(ksePath) && fileSystem.FileExists(ksePath))
-        {
-            conversionViewModel.AppendKanimMessage($"[配置] 已启用核心组件: {Path.GetFileName(ksePath)}");
-            statusText.Text = "状态：就绪";
-        }
-        else
-        {
-            conversionViewModel.AppendKanimMessage("[配置] 未找到 kanimal-cli.exe；普通 KAnim ↔ SCML 转换将使用内置内核，高级 SCML 选项需要配置 kanimal-cli.exe。");
-            statusText.Text = "状态：内置内核就绪";
-        }
     }
 
     public void Browse_Click(object sender, RoutedEventArgs e)
@@ -276,12 +263,7 @@ public sealed class MainWindowController : IDisposable
     private void InitializeApplication()
     {
         Properties.Default.Reload();
-        conversionViewModel.EnableTxtToBytes = Properties.Default.EnableTxtToBytes;
-        if (string.IsNullOrEmpty(executableLocator.FindExecutable()))
-        {
-            conversionViewModel.AppendKanimMessage("未找到 kanimal-cli.exe；普通 KAnim ↔ SCML 转换将使用内置内核，高级 SCML 选项需要配置 kanimal-cli.exe。");
-            statusText.Text = "状态：内置内核就绪";
-        }
+        NotifySettingsChanged();
 
         SetDefaultOutputDirectory();
         UpdateKanimSummaryPreview();

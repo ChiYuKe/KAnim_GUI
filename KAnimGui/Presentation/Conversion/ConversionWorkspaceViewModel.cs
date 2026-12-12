@@ -92,10 +92,9 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
             return null;
         }
 
-        if (!ConfirmOutputOverwrite(fileSets.Select(fileSet =>
-                Path.Combine(KanimOutputDirectory, fileSet.Name))))
+        if (!ConfirmOutputOverwrite(KanimOutputDirectory, fileSets.Select(fileSet => fileSet.AnimPath), out var reason))
         {
-            KanimStatus = "已取消：输出目录中已有同名资源。";
+            KanimStatus = reason;
             return null;
         }
 
@@ -183,10 +182,9 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
             return null;
         }
 
-        if (!ConfirmOutputOverwrite(paths.Select(path =>
-                Path.Combine(ScmlOutputDirectory, GetOutputFolderName(path)))))
+        if (!ConfirmOutputOverwrite(ScmlOutputDirectory, paths, out var reason))
         {
-            ScmlStatus = "已取消：输出目录中已有同名资源。";
+            ScmlStatus = reason;
             return null;
         }
 
@@ -338,12 +336,9 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        if (!ConfirmOutputOverwrite(new[]
-            {
-                Path.Combine(KanimOutputDirectory, GetOutputFolderName(AnimPath))
-            }))
+        if (!ConfirmOutputOverwrite(KanimOutputDirectory, [AnimPath], out var reason))
         {
-            KanimStatus = "已取消：输出目录中已有同名资源。";
+            KanimStatus = reason;
             return;
         }
 
@@ -408,12 +403,9 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        if (!ConfirmOutputOverwrite(new[]
-            {
-                Path.Combine(ScmlOutputDirectory, GetOutputFolderName(ScmlPath))
-            }))
+        if (!ConfirmOutputOverwrite(ScmlOutputDirectory, [ScmlPath], out var reason))
         {
-            ScmlStatus = "已取消：输出目录中已有同名资源。";
+            ScmlStatus = reason;
             return;
         }
 
@@ -477,23 +469,30 @@ public partial class ConversionWorkspaceViewModel : ObservableObject, IDisposabl
         return !string.IsNullOrWhiteSpace(path);
     }
 
-    private bool ConfirmOutputOverwrite(IEnumerable<string> outputDirectories)
+    private bool ConfirmOutputOverwrite(string root, IEnumerable<string> inputs, out string reason)
     {
-        var existingDirectories = outputDirectories
-            .Where(path => fileSystem.DirectoryExists(path))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return existingDirectories.Count == 0 ||
-            ConfirmOverwriteRequested?.Invoke(existingDirectories) != false;
-    }
+        var outputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var input in inputs)
+            {
+                var path = ConversionOutputPathResolver.Resolve(root, input);
+                if (!outputs.Add(path))
+                {
+                    reason = $"已取消：批量任务的输出目录重复，请分开转换：{path}";
+                    return false;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+        {
+            reason = ex.Message;
+            return false;
+        }
 
-    private static string GetOutputFolderName(string inputPath)
-    {
-        string fileName = Path.GetFileNameWithoutExtension(inputPath);
-        const string suffix = "_anim";
-        return fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
-            ? fileName[..^suffix.Length]
-            : fileName;
+        var existing = outputs.Where(fileSystem.DirectoryExists).ToList();
+        reason = "已取消：输出目录中已有同名资源。";
+        return existing.Count == 0 || ConfirmOverwriteRequested?.Invoke(existing) != false;
     }
 
     private void NotifyActiveProgressChanged()

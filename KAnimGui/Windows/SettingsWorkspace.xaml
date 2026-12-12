@@ -25,7 +25,7 @@
             <TextBlock
                 Margin="0,5,0,0"
                 Style="{StaticResource SupportingText}"
-                Text="管理外观、转换默认行为和本地工具路径。" />
+                Text="管理外观、转换默认行为和 MCP 配置。" />
         </StackPanel>
 
         <ScrollViewer
@@ -118,54 +118,6 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-
-                <Border
-                    Margin="0,16,0,0"
-                    Padding="20"
-                    Style="{StaticResource WorkspaceCardStyle}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <materialDesign:PackIcon
-                                Width="20"
-                                Height="20"
-                                Margin="0,0,10,0"
-                                Foreground="{DynamicResource AccentBrush}"
-                                Kind="ApplicationCogOutline" />
-                            <TextBlock
-                                Style="{StaticResource SectionTitleText}"
-                                Text="kanimal-cli 路径" />
-                        </StackPanel>
-                        <TextBlock
-                            Margin="0,7,0,16"
-                            Style="{StaticResource SupportingText}"
-                            Text="普通转换可使用内置内核；仅在需要高级 CLI 功能时指定可执行文件。"
-                            TextWrapping="Wrap" />
-                        <CheckBox
-                            x:Name="UseCustomKsePathCheckBox"
-                            Checked="SettingCheckBox_Changed"
-                            Content="使用指定 kanimal-cli.exe 路径"
-                            Unchecked="SettingCheckBox_Changed" />
-                        <Grid Margin="0,14,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="10" />
-                                <ColumnDefinition Width="104" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox
-                                x:Name="CustomKsePathTextBox"
-                                IsEnabled="{Binding IsChecked, ElementName=UseCustomKsePathCheckBox}"
-                                materialDesign:HintAssist.Hint="可执行文件路径"
-                                Style="{StaticResource AppTextBoxStyle}"
-                                TextChanged="CustomKsePathTextBox_TextChanged" />
-                            <Button
-                                Grid.Column="2"
-                                Click="BrowseKseButton_Click"
-                                Content="浏览"
-                                IsEnabled="{Binding IsChecked, ElementName=UseCustomKsePathCheckBox}"
-                                Style="{StaticResource BrowseActionButton}" />
-                        </Grid>
-                    </StackPanel>
-                </Border>
 
                 <Border
                     Margin="0,16,0,0"

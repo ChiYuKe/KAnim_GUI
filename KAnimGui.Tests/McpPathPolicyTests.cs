@@ -2,6 +2,7 @@ using KAnimGui.Mcp.Security;
 
 namespace KAnimGui.Tests;
 
+[Collection(nameof(McpPathPolicyTests))]
 public sealed class McpPathPolicyTests
 {
     [Fact]

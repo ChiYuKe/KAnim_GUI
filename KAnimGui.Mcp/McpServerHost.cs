@@ -6,7 +6,7 @@ namespace KAnimGui.Mcp;
 
 internal static class McpServerHost
 {
-    public static IHost Build(string[] args)
+    public static IHost Build(string[] args, Action<IServiceCollection>? configureServices = null)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
         builder.Logging.ClearProviders();
@@ -18,6 +18,7 @@ internal static class McpServerHost
             .WithStdioServerTransport()
             .WithToolsFromAssembly(typeof(McpServerHost).Assembly);
 
+        configureServices?.Invoke(builder.Services);
         return builder.Build();
     }
 }
