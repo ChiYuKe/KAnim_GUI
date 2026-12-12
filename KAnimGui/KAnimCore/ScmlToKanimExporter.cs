@@ -31,6 +31,8 @@ namespace KAnimGui.KAnimCore
             var scmlDirectory = Path.GetDirectoryName(Path.GetFullPath(scmlPath)) ?? Environment.CurrentDirectory;
             var files = ReadFiles(folder, scmlDirectory);
             var buildName = GetAttr(entity, "name", Path.GetFileNameWithoutExtension(scmlPath));
+            if (string.IsNullOrWhiteSpace(buildName) || buildName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                throw new InvalidDataException("SCML 实体名称不能用作输出文件名。");
             var atlas = PackAtlas(files.Values.Where(file => file.Image != null).ToList());
             var build = BuildKanimBuild(buildName, files, atlas);
             var anim = BuildKanimAnim(entity, files);

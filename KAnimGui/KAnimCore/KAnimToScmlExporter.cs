@@ -3,24 +3,16 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Xml.Linq;
 using KanimLib;
 using KAnimGui.Core.Kanim;
 
 namespace KAnimGui.KAnimCore
 {
-    public static class KAnimToScmlExporter
+    public static partial class KAnimToScmlExporter
     {
-        public static string Export(string texturePath, string buildPath, string animPath, string outputDirectory)
-        {
-            var package = KAnimDecoder.LoadPackage(texturePath, buildPath, animPath);
-            return ExportPackage(package, outputDirectory, Path.GetFileNameWithoutExtension(animPath));
-        }
-
-        public static string ExportPackage(KAnimPackage package, string outputDirectory, string baseName)
+        private static string ExportData(KAnimDataPackage package, string outputDirectory, string baseName,
+            Action<System.Drawing.Rectangle?, string> writeImage)
         {
             Directory.CreateDirectory(outputDirectory);
             if (package.Build != null && package.Anim != null)
@@ -28,7 +20,7 @@ namespace KAnimGui.KAnimCore
                 package.Anim.RepairStringsFromBuild(package.Build);
             }
 
-            var fileMap = BuildFileMap(package, outputDirectory);
+            var fileMap = BuildFileMap(package, outputDirectory, writeImage);
             var root = new XElement(
                 "spriter_data",
                 new XAttribute("scml_version", "1.0"),
@@ -43,7 +35,8 @@ namespace KAnimGui.KAnimCore
             return scmlPath;
         }
 
-        private static ScmlFileMap BuildFileMap(KAnimPackage package, string outputDirectory)
+        private static ScmlFileMap BuildFileMap(KAnimDataPackage package, string outputDirectory,
+            Action<System.Drawing.Rectangle?, string> writeImage)
         {
             var folder = new XElement("folder", new XAttribute("id", 0));
             var files = new Dictionary<(int SymbolHash, int FrameNumber), ScmlFileRef>();
@@ -56,19 +49,14 @@ namespace KAnimGui.KAnimCore
                     foreach (var frame in symbol.Frames)
                     {
                         var fileName = $"{NormalizeFileName(symbol.Name)}_{frame.Index}.png";
-                        var size = GetFrameExportSize(frame, package.Texture?.PixelWidth, package.Texture?.PixelHeight);
+                        var size = GetFrameExportSize(frame, package.TextureWidth, package.TextureHeight);
                         var width = size.Width;
                         var height = size.Height;
 
-                        if (package.Texture != null)
-                        {
-                            var rect = GetFrameExportRectangle(frame, package.Texture.PixelWidth, package.Texture.PixelHeight);
-                            TryWriteFrameImage(package.Texture, rect, Path.Combine(outputDirectory, fileName));
-                        }
-                        else
-                        {
-                            WritePlaceholderPng(Path.Combine(outputDirectory, fileName));
-                        }
+                        var rect = package.TextureWidth is int textureWidth && package.TextureHeight is int textureHeight
+                            ? GetFrameExportRectangle(frame, textureWidth, textureHeight)
+                            : (System.Drawing.Rectangle?)null;
+                        writeImage(rect, Path.Combine(outputDirectory, fileName));
 
                         var fileId = nextFileId++;
                         folder.Add(new XElement(
@@ -115,7 +103,7 @@ namespace KAnimGui.KAnimCore
                         ? resolvedName
                         : $"hash_{element.SymbolHash}";
                     var fileName = $"{NormalizeFileName(symbolName)}_{element.FrameNumber}.png";
-                    WritePlaceholderPng(Path.Combine(outputDirectory, fileName));
+                    writeImage(null, Path.Combine(outputDirectory, fileName));
 
                     placeholderFileId ??= nextFileId == 0 ? 0 : nextFileId + 1;
                     folder.Add(new XElement(
@@ -150,7 +138,7 @@ namespace KAnimGui.KAnimCore
             return null;
         }
 
-        private static XElement BuildEntityElement(KAnimPackage package, ScmlFileMap fileMap, string baseName)
+        private static XElement BuildEntityElement(KAnimDataPackage package, ScmlFileMap fileMap, string baseName)
         {
             var name = package.Build?.Name;
             if (string.IsNullOrWhiteSpace(name) || name == "Uninitialized_Name")
@@ -177,7 +165,7 @@ namespace KAnimGui.KAnimCore
             return entity;
         }
 
-        private static XElement BuildStaticAnimation(KAnimPackage package, ScmlFileMap fileMap)
+        private static XElement BuildStaticAnimation(KAnimDataPackage package, ScmlFileMap fileMap)
         {
             var animation = new XElement(
                 "animation",
@@ -371,42 +359,6 @@ namespace KAnimGui.KAnimCore
             }
 
             return $"hash_{symbolHash}";
-        }
-
-        private static void TryWriteFrameImage(BitmapSource texture, System.Drawing.Rectangle rect, string outputPath)
-        {
-            if (rect.Width <= 0 || rect.Height <= 0)
-            {
-                WritePlaceholderPng(outputPath);
-                return;
-            }
-
-            var cropped = new CroppedBitmap(texture, new Int32Rect(rect.X, rect.Y, rect.Width, rect.Height));
-            using var stream = File.Create(outputPath);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(cropped));
-            encoder.Save(stream);
-        }
-
-        private static void WritePlaceholderPng(string outputPath)
-        {
-            if (File.Exists(outputPath))
-            {
-                return;
-            }
-
-            var visual = new DrawingVisual();
-            using (var dc = visual.RenderOpen())
-            {
-                dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 1, 1));
-            }
-
-            var bitmap = new RenderTargetBitmap(1, 1, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
-            using var stream = File.Create(outputPath);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            encoder.Save(stream);
         }
 
         private static KanimTransform GetTransform(KAnimElement element)
