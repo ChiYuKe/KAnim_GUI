@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="artifacts/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\KAnimGui.Core\KAnimGui.Core.csproj" />
   </ItemGroup>
 
