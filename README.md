@@ -6,9 +6,18 @@ KAnim Studio（KAnim GUI）是一款面向 Oxygen Not Included Mod 制作的 Win
 [![Windows](https://img.shields.io/badge/platform-Windows-0078D4?logo=windows11&logoColor=white)](https://github.com/ChiYuKe/KAnim_GUI/releases/latest)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-无需安装游戏本体或外部转换程序。新版 [KAnim Studio 2.0](Studio/README.md)、原有 WPF 桌面端和 MCP 共用自研转换内核。以下界面截图及预览、调色功能说明以 WPF 版为准。
+转换本地文件无需安装游戏本体或外部转换程序。新版 KAnim Studio 2.0、原有 WPF 桌面端和 MCP 共用转换内核。以下界面截图及预览、调色功能说明以 WPF 版为准。
 
 > [下载最新版本](https://github.com/ChiYuKe/KAnim_GUI/releases/latest) · [查看构建状态](https://github.com/ChiYuKe/KAnim_GUI/actions)
+
+## 项目导航
+
+| 入口 | 内容 |
+| --- | --- |
+| [Studio 2.0 使用与构建指南](Studio/README.md) | 新版 Windows 桌面端，包含 [ONI 资源库](Studio/README.md#oni-资源库)、动画预览和 SCML 编辑器 |
+| [Studio 前端](Studio/ui/src/) · [桌面宿主](Studio/) | React 界面、Canvas 预览与 WebView2 宿主 |
+| [原版解决方案](KAnimGui.sln) | WPF 桌面端与共享项目。Studio 2.0 需单独构建 |
+| [Studio 测试](Studio.Tests/) · [原版及共享模块测试](KAnimGui.Tests/) | 两套测试分别运行，仅读取解决方案不会运行 Studio 测试 |
 
 ## 界面预览
 
@@ -205,6 +214,19 @@ CI 在 Windows 上测试解决方案。Build 工作流另行构建前端、运�
 ```powershell
 dotnet publish KAnimGui/KAnimGui.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o artifacts/KAnimGui-win-x64
 ```
+
+## 清理本地构建缓存
+
+在仓库根目录运行以下命令，先预览，再执行清理。
+
+```powershell
+./scripts/clean.ps1 -WhatIf
+./scripts/clean.ps1
+```
+
+脚本清理各项目的 `obj` 中间产物、已知的旧嵌套构建副本，以及 Studio 前端的 `.check-*` 验证副本。下次构建会重新生成中间产物。清理后首次构建或测试应省略 `--no-restore`，让 .NET 自动恢复依赖。
+
+清理时保留 `bin` 下的程序和工作区、根目录的 `artifacts` 发布包与验证资料、设计稿、Visual Studio 用户设置、前端依赖和 `ui/dist`。执行前应等待正在进行的构建和测试结束。若目标包含 Git 跟踪文件，脚本会停止清理。
 
 ## 致谢
 

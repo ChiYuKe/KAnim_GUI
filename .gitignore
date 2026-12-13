@@ -63,6 +63,9 @@ project.lock.json
 project.fragment.lock.json
 artifacts/
 
+# Temporary Studio UI verification copies
+/Studio/ui/.check-*/
+
 # Local design mockups and exported concept assets
 design-concepts/
 
