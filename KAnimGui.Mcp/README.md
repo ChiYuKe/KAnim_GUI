@@ -4,9 +4,9 @@
 separate executable so the desktop UI can continue to run independently while
 MCP clients launch this process over stdio.
 
-The server is being introduced in small, verifiable stages. The host keeps
+The headless server supports animation authoring, PNG frame previews and
+KAnim export. Use Studio's built-in server for live editing. Both hosts keep
 diagnostic logs on stderr so stdout remains reserved for MCP JSON-RPC messages.
-Tools are added in subsequent commits.
 
 For a stricter local integration, set `KANIM_MCP_ALLOWED_ROOTS` to a
 path-separator-delimited list of directories before launching the server. Input

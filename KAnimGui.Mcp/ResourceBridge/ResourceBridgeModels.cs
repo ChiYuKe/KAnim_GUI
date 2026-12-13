@@ -4,7 +4,9 @@ public sealed record ResourceSearchRequest(
     string? Query = null,
     string? Type = null,
     bool IncludeOffline = false,
-    int Limit = 50);
+    int Limit = 50,
+    int Offset = 0,
+    string? Source = null);
 
 public sealed record ResourceSummary(
     string Type,
@@ -22,13 +24,18 @@ public sealed record ResourceSearchResponse(
     bool Succeeded,
     string? ErrorMessage,
     int TotalMatches,
-    IReadOnlyList<ResourceSummary> Resources);
+    IReadOnlyList<ResourceSummary> Resources,
+    int? NextOffset = null);
 
 public sealed record ResourceReference(
-    string Name,
+    string? Name = null,
     string? Type = null,
     string? Id = null,
-    bool IncludeOffline = false);
+    bool IncludeOffline = false,
+    string? Source = null)
+{
+    internal string Label => string.IsNullOrWhiteSpace(Name) ? Id ?? string.Empty : Name;
+}
 
 public sealed record ResourcePreviewResponse(
     bool Succeeded,

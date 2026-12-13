@@ -26,19 +26,16 @@ public sealed class ResourcePreviewExportTools
         Idempotent = true,
         ReadOnly = true,
         UseStructuredContent = true)]
-    [Description("获取 ONI 资源的 PNG 预览，并以 Base64 返回。")]
+    [Description("获取 ONI 资源的 PNG Base64 预览。提供 name 或 id，同名时可指定 type 和 source。")]
     public async Task<ResourcePreviewResponse> PreviewAsync(
         ResourceReference reference,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reference);
-        BridgeSnapshot snapshot = await resourceBridgeClient
-            .GetSnapshotAsync(cancellationToken)
-            .ConfigureAwait(false);
-        BridgeResource resource = ResourceBridgeResolver.Resolve(snapshot, reference);
-
         try
         {
+            var (snapshot, resource) = await ResourceBridgeResolver.ResolveAsync(resourceBridgeClient, reference, cancellationToken)
+                .ConfigureAwait(false);
             if (resource is BridgeSpriteResource sprite)
             {
                 BridgeSpritePackage package = await resourceBridgeClient
@@ -52,9 +49,9 @@ public sealed class ResourcePreviewExportTools
                 .ConfigureAwait(false);
             return new ResourcePreviewResponse(preview.Ok, preview.Name, preview.Width, preview.Height, preview.PngBytes, preview.Error);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ResourceBridgeResolver.IsToolError(ex, cancellationToken))
         {
-            return new ResourcePreviewResponse(false, resource.Key.Name, 0, 0, null, ex.Message);
+            return new ResourcePreviewResponse(false, reference.Label, 0, 0, null, ex.Message);
         }
     }
 
@@ -65,7 +62,7 @@ public sealed class ResourcePreviewExportTools
         Idempotent = false,
         ReadOnly = false,
         UseStructuredContent = true)]
-    [Description("将指定 ONI 资源导出到本地目录。")]
+    [Description("将 ONI 资源导出到本地目录。提供 name 或 id，同名时可指定 type 和 source。")]
     public async Task<ResourceExportResponse> ExportAsync(
         ResourceReference reference,
         string? outputDirectory = null,
@@ -73,16 +70,13 @@ public sealed class ResourcePreviewExportTools
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reference);
-        BridgeSnapshot snapshot = await resourceBridgeClient
-            .GetSnapshotAsync(cancellationToken)
-            .ConfigureAwait(false);
-        BridgeResource resource = ResourceBridgeResolver.Resolve(snapshot, reference);
-        string? normalizedOutput = string.IsNullOrWhiteSpace(outputDirectory)
-            ? null
-            : McpInputValidator.OutputDirectory(outputDirectory);
-
         try
         {
+            string? normalizedOutput = string.IsNullOrWhiteSpace(outputDirectory)
+                ? null
+                : McpInputValidator.OutputDirectory(outputDirectory);
+            var (snapshot, resource) = await ResourceBridgeResolver.ResolveAsync(resourceBridgeClient, reference, cancellationToken)
+                .ConfigureAwait(false);
             BridgeExportRequest request;
             if (resource is BridgeSpriteResource)
             {
@@ -104,9 +98,9 @@ public sealed class ResourcePreviewExportTools
                 .ConfigureAwait(false);
             return new ResourceExportResponse(true, resource.Key.Name, artifact.PngPath, artifact.AnimPath, artifact.BuildPath, null);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException)
+        catch (Exception ex) when (ResourceBridgeResolver.IsToolError(ex, cancellationToken))
         {
-            return new ResourceExportResponse(false, resource.Key.Name, null, null, null, ex.Message);
+            return new ResourceExportResponse(false, reference.Label, null, null, null, ex.Message);
         }
     }
 }

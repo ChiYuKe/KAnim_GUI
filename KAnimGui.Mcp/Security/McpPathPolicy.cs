@@ -45,7 +45,7 @@ internal sealed class McpPathPolicy
         return fullPath;
     }
 
-    private void EnsureAllowed(string path)
+    internal void EnsureAllowed(string path)
     {
         if (allowedRoots.Length == 0)
         {

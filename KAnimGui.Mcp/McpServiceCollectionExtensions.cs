@@ -21,6 +21,8 @@ internal static class McpServiceCollectionExtensions
         services.AddSingleton<IResourceBridgeExportService, FileResourceBridgeExportService>();
         services.AddSingleton<IThumbnailCache, FileThumbnailCache>();
         services.AddSingleton<IConversionService, BuiltInConversionService>();
+        services.AddSingleton<Animation.AnimationSession>();
+        services.AddSingleton<KAnimStudio.CatalogMcpSession>();
         return services;
     }
 }

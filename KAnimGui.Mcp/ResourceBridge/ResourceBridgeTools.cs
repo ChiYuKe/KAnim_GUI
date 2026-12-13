@@ -21,7 +21,7 @@ public sealed class ResourceBridgeTools
         Idempotent = true,
         ReadOnly = true,
         UseStructuredContent = true)]
-    [Description("查询本机 ONI 资源桥中的 KAnim 和 Sprite 资源，可按名称、Bundle 或类型筛选。")]
+    [Description("按名称、ID 或 Bundle 搜索 ONI 资源。type 为 KAnim、Sprite 或 all，source 可指定 Loaded、Offline 或 Runtime。limit 默认 50，最大 500。将 nextOffset 传给 offset 翻页。")]
     public async Task<ResourceSearchResponse> ListResourcesAsync(
         ResourceSearchRequest request,
         CancellationToken cancellationToken = default)
@@ -29,37 +29,25 @@ public sealed class ResourceBridgeTools
         ArgumentNullException.ThrowIfNull(request);
         int limit = Math.Clamp(request.Limit, 1, 500);
         string query = request.Query?.Trim() ?? string.Empty;
-        string? type = NormalizeType(request.Type);
 
         try
         {
-            BridgeSnapshot snapshot = await resourceBridgeClient
-                .GetSnapshotAsync(cancellationToken)
-                .ConfigureAwait(false);
-            IEnumerable<BridgeResource> resources = snapshot.Animations;
-            if (request.IncludeOffline)
-            {
-                resources = resources.Concat(snapshot.OfflineAnimations);
-            }
-
-            resources = resources
-                .Cast<BridgeResource>()
-                .Concat(snapshot.Sprites);
-            if (request.IncludeOffline)
-            {
-                resources = resources.Concat(snapshot.OfflineSprites);
-            }
-
-            List<ResourceSummary> matches = resources
-                .Where(resource => type is null || resource.Key.Type.ToString().Equals(type, StringComparison.OrdinalIgnoreCase))
+            if (request.Offset < 0) throw new ArgumentException("Offset 不能为负数。");
+            var (_, resources) = await ResourceBridgeResolver.QueryAsync(resourceBridgeClient,
+                request.Type, request.Source, request.IncludeOffline, cancellationToken).ConfigureAwait(false);
+            var matches = resources
                 .Where(resource => Matches(resource, query))
                 .OrderBy(resource => resource.Key.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(ToSummary)
+                .ThenBy(resource => resource.Key.Type)
+                .ThenBy(resource => resource.Key.Source)
+                .ThenBy(resource => resource.Key.Id, StringComparer.Ordinal)
                 .ToList();
 
-            return new ResourceSearchResponse(true, null, matches.Count, matches.Take(limit).ToList());
+            var page = matches.Skip(request.Offset).Take(limit).Select(ToSummary).ToList();
+            int end = request.Offset + page.Count;
+            return new ResourceSearchResponse(true, null, matches.Count, page, end < matches.Count ? end : null);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ResourceBridgeResolver.IsToolError(ex, cancellationToken))
         {
             return new ResourceSearchResponse(false, ex.Message, 0, []);
         }
@@ -103,20 +91,4 @@ public sealed class ResourceBridgeTools
             sprite.Height),
         _ => throw new ArgumentOutOfRangeException(nameof(resource))
     };
-
-    private static string? NormalizeType(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || value.Equals("all", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        if (value.Equals("kanim", StringComparison.OrdinalIgnoreCase) ||
-            value.Equals("sprite", StringComparison.OrdinalIgnoreCase))
-        {
-            return value;
-        }
-
-        throw new ArgumentException("Type 只能是 KAnim、Sprite 或 all。", nameof(value));
-    }
 }
