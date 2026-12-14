@@ -8,43 +8,6 @@ on:
   pull_request:
 
 jobs:
-  studio:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.x
-          cache: npm
-          cache-dependency-path: Studio/ui/package-lock.json
-      - name: Install Studio frontend dependencies
-        working-directory: Studio/ui
-        run: npm ci
-      - name: Build Studio frontend
-        working-directory: Studio/ui
-        run: npm run build
-      - name: Test Studio native conversion
-        run: dotnet test Studio.Tests/Studio.Tests.csproj -c Release
-      - name: Publish Studio win-x64
-        run: dotnet publish Studio/KAnimStudio.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o artifacts/KAnimStudio-win-x64
-      - name: Check desktop and frontend outputs
-        shell: pwsh
-        run: |
-          foreach ($file in 'KAnimStudio.exe', 'ui/dist/index.html') {
-            if (!(Test-Path "artifacts/KAnimStudio-win-x64/$file")) { throw "Missing $file" }
-          }
-          foreach ($unexpected in 'coreclr.dll', 'Microsoft.Extensions.Hosting.dll', 'ModelContextProtocol.dll', 'KAnimStudio.dll', 'WebView2Loader.dll') {
-            if (Test-Path "artifacts/KAnimStudio-win-x64/$unexpected") { throw "Unexpected unpacked file $unexpected" }
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: KAnimStudio-win-x64
-          path: artifacts/KAnimStudio-win-x64
-          if-no-files-found: error
-
   build:
     runs-on: windows-latest
 

@@ -6,18 +6,9 @@ KAnim Studio（KAnim GUI）是一款面向 Oxygen Not Included Mod 制作的 Win
 [![Windows](https://img.shields.io/badge/platform-Windows-0078D4?logo=windows11&logoColor=white)](https://github.com/ChiYuKe/KAnim_GUI/releases/latest)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-转换本地文件无需安装游戏本体或外部转换程序。新版 KAnim Studio 2.0、原有 WPF 桌面端和 MCP 共用转换内核。以下界面截图及预览、调色功能说明以 WPF 版为准。
+无需安装游戏本体即可完成普通 KAnim/SCML 转换；下载自包含发布包后解压运行即可。高级 CLI 兼容模式可选接入 `kanimal-cli.exe`。
 
 > [下载最新版本](https://github.com/ChiYuKe/KAnim_GUI/releases/latest) · [查看构建状态](https://github.com/ChiYuKe/KAnim_GUI/actions)
-
-## 项目导航
-
-| 入口 | 内容 |
-| --- | --- |
-| [Studio 2.0 使用与构建指南](Studio/README.md) | 新版 Windows 桌面端，包含 [ONI 资源库](Studio/README.md#oni-资源库)、动画预览和 SCML 编辑器 |
-| [Studio 前端](Studio/ui/src/) · [桌面宿主](Studio/) | React 界面、Canvas 预览与 WebView2 宿主 |
-| [原版解决方案](KAnimGui.sln) | WPF 桌面端与共享项目。Studio 2.0 需单独构建 |
-| [Studio 测试](Studio.Tests/) · [原版及共享模块测试](KAnimGui.Tests/) | 两套测试分别运行，仅读取解决方案不会运行 Studio 测试 |
 
 ## 界面预览
 
@@ -47,16 +38,26 @@ KAnim Studio（KAnim GUI）是一款面向 Oxygen Not Included Mod 制作的 Win
 - **KAnim 预览器**：浏览 Build、Symbol、Frame、Animation、Element 结构，播放动画并检查元素属性
 - **预览编辑与导出**：支持元素高亮、原点/包围盒、颜色混合、PNG/GIF 导出，以及保存修改后的完整 KAnim 包
 - **结构诊断**：检查引用、计数、UV、颜色和矩阵异常，并生成便于定位问题的报告
-- **内置转换内核**：支持多页图集读取、SCML 多文件夹、曲线插值、独立支点和骨骼变换合并
+- **内置转换内核**：没有 `kanimal-cli.exe` 时仍可完成常用 KAnim/SCML 双向转换
 - **ONI 资源桥**：连接本机 ONI Mod，搜索、预览并导出游戏当前加载的 KAnim/Sprite 资源
 - **日志与设置持久化**：记录转换命令和错误信息，常用路径、主题、导出和通知选项自动保存
 - **`.txt` 兼容**：可选将 `_anim.txt` / `_build.txt` 自动复制为 `.bytes`
 
 ## 依赖
 
-单项和批量转换均在本进程中执行。SCML 支持单个 entity 下的多个 folder，贴图必须是工程目录或其子目录中的 PNG。旧工程中共用编号的透明占位图会按时间轴名称匹配，无法确认符号时会报错。
+本工具内置了 KAnim 解码、诊断、`KAnim -> SCML` 和 `SCML -> KAnim` 导出内核；如果找到 [kanimal-SE](https://github.com/skairunner/kanimal-SE) 的 `kanimal-cli.exe`，仍会优先沿用 CLI 输出。
+如果未找到 `kanimal-cli.exe`，两种转换都会自动回退到内置内核。当前内置 `SCML -> KAnim` 不支持插值和去骨骼选项；需要这些高级处理时请配置 `kanimal-cli.exe`。
 
 GIF 动画导出内置 FFmpeg 8.1.2，并使用 `palettegen` / `paletteuse` 和可选缩放算法（Lanczos、Bicubic、Spline、Nearest）改善颜色、抖动和边缘质量。播放速度、输出尺寸、缩放算法、输出目录和完成通知选项会持久化到 `%LocalAppData%/KAnimGui/settings.json`。应用设置不再依赖 `KAnimGui.dll.config`；首次启动会自动迁移旧 `user.config` 中的已知选项，因此旧配置文件损坏也不会阻止程序启动。FFmpeg 压缩包会随发布包复制到 `Resources/ffmpeg`，首次导出时解压到当前用户的 KAnimGui 工具缓存；导出的临时 PNG 和调色板会在完成后自动删除。FFmpeg 的许可证见 `KAnimGui/Resources/ffmpeg/LICENSE-FFMPEG.txt`。
+
+程序会按以下顺序查找 `kanimal-cli.exe`：
+
+1. 设置中手动指定的路径
+2. 程序当前工作目录
+3. 程序所在目录
+4. 系统 `PATH`
+
+如果发布包里没有自带 `kanimal-cli.exe`，普通双向转换仍可使用内置内核；如需 CLI 的严格兼容或高级处理，请把它放到 `KAnimGui.exe` 同目录，或在设置里指定完整路径。
 
 ## 字体许可
 
@@ -68,14 +69,14 @@ GIF 动画导出内置 FFmpeg 8.1.2，并使用 `palettegen` / `paletteuse` 和�
 
 - `KAnimGui.Core`：不依赖 WPF、HTTP 或用户目录的 KAnim 数据模型、二进制读写、解析规则与预览基础能力
 - `KAnimGui.Application`：转换与资源桥的请求/结果类型和接口
-- `KAnimGui.Infrastructure`：HTTP、文件导出、缩略图缓存、JSON 状态和 `.txt` 输入准备
+- `KAnimGui.Infrastructure`：HTTP、文件导出、缩略图缓存、JSON 状态、CLI 进程和 `.txt` 输入准备
 - `KAnimGui`：WPF 视图、ViewModel、窗口导航和渲染互操作；主工作台由 `MainWindowController` 协调转换、拖放和导航，预览器的加载、树模型、播放协调、参数检查、渲染缓存、文件选择与 PNG 操作分别由 Presentation 服务承载
 
 Core 的二进制编解码器只接收 `Stream`，纹理以 `KAnimTextureData`（PNG 字节 + 尺寸）跨层传递；`BitmapImage` 只在 WPF 外层适配，避免纯业务层被 UI 类型污染。
 
 应用启动时由 `App` 统一组装依赖。扩展新的转换器或资源类型时，先在 Application 增加强类型请求和接口，再在 Infrastructure 提供实现，最后在 ViewModel 注册命令；窗口和 ViewModel 通过文件系统/外部启动器网关访问本机资源，不直接依赖 `HttpClient`、`File` 或 `Process`。资源桥状态只保存导出布局，保存在 `%LOCALAPPDATA%\KAnimGui\ResourceBridgeState.json`；在线缩略图缓存在 `%LOCALAPPDATA%\KAnimGui\Cache\ResourceBridge`。
 
-当动画引用当前 Build 不包含的外部符号或帧时，普通模式使用前一帧或透明 1×1 占位图，严格模式中止该项并报告原因。
+内置 `KAnim -> SCML` 导出会尽量兼容 `kanimal-cli.exe` 的坐标、角度、缩放、pivot 和帧时间；当动画引用当前 build 不包含的外部 symbol/frame 时，会写入透明 1x1 占位图并在诊断报告中标出。
 
 ## 兼容性说明
 
@@ -105,8 +106,8 @@ example_build.bytes
 
 常用选项：
 
-- `严格模式`：出现结构警告或错误时拒绝导出该项
-- `按帧号排序`：按符号名及数值帧号分配图片编号，保持动画图层顺序
+- `严格模式`：传递 `-S`
+- `严格文件顺序`：传递 `-f`，按 Build、Anim 的顺序交给 `kanimal-cli.exe`
 - `批量转换`：选择包含多组 KAnim 文件的文件夹，程序会按基础文件名自动配对
 
 ### SCML -> KAnim
@@ -115,8 +116,8 @@ example_build.bytes
 
 常用选项：
 
-- `启用插值`：按主线与时间轴曲线采样，优先使用工程的 `interval`，缺省时每 33 毫秒采样一次（约 30.30 FPS）
-- `去骨骼`：把父骨骼的变换和透明度合并到图片帧
+- `启用插值`：传递 `-i`
+- `去骨骼`：传递 `-b`
 - `批量转换`：一次选择多个 `.scml` 文件逐个转换
 
 ## 预览器
@@ -149,16 +150,20 @@ KAnim 资源行的操作按钮会显示为“预览”：点击后会把在线 K
 
 ## 日志
 
-WPF 转换日志会显示在界面中，并自动写入本地 log 文件，包含转换进度、导出路径及错误信息。
+转换日志会显示在界面中，并自动写入本地 log 文件。使用 CLI 时，日志里会包含实际执行的 `kanimal-cli.exe` 命令和标准输出/错误输出；使用内置内核时，日志会显示内置导出的目标文件。
 
 如果转换失败，优先查看日志中的：
 
-- 工程引用的图片与时间轴是否存在
+- 是否找到 `kanimal-cli.exe`
 - 输入文件是否配对
 - 输出目录是否可写
-- 内核报告的结构诊断或校验错误
+- CLI 返回的错误信息
 
 ## 常见问题
+
+### 提示找不到 kanimal-cli.exe
+
+普通转换会自动使用内置内核；如果需要 SCML 插值、去骨骼或完全沿用 kanimal-SE 行为，把 `kanimal-cli.exe` 放到 `KAnimGui.exe` 同目录，或打开设置并指定它的路径。
 
 ### 批量转换找不到文件组
 
@@ -207,7 +212,7 @@ $report = Get-ChildItem $out -Recurse -Filter coverage.cobertura.xml | Select-Ob
 ./check-coverage.ps1 -CoverageFile $report.FullName
 ```
 
-CI 在 Windows 上测试解决方案。Build 工作流另行构建前端、运行 Studio.Tests，并分别上传 `KAnimGui-win-x64` 和 `KAnimStudio-win-x64`。新版 Studio 需要 WebView2 Runtime。
+CI 会在 Windows runner 上完成 Release 构建、测试和 `win-x64` 自包含发布验证；发布目录是临时构建产物，不在 Git 中维护生成的 ZIP。
 
 发布 win-x64 自包含包：
 
@@ -215,20 +220,7 @@ CI 在 Windows 上测试解决方案。Build 工作流另行构建前端、运�
 dotnet publish KAnimGui/KAnimGui.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o artifacts/KAnimGui-win-x64
 ```
 
-## 清理本地构建缓存
-
-在仓库根目录运行以下命令，先预览，再执行清理。
-
-```powershell
-./scripts/clean.ps1 -WhatIf
-./scripts/clean.ps1
-```
-
-脚本清理各项目的 `obj` 中间产物、已知的旧嵌套构建副本，以及 Studio 前端的 `.check-*` 验证副本。下次构建会重新生成中间产物。清理后首次构建或测试应省略 `--no-restore`，让 .NET 自动恢复依赖。
-
-清理时保留 `bin` 下的程序和工作区、根目录的 `artifacts` 发布包与验证资料、设计稿、Visual Studio 用户设置、前端依赖和 `ui/dist`。执行前应等待正在进行的构建和测试结束。若目标包含 Git 跟踪文件，脚本会停止清理。
-
 ## 致谢
 
-- [skairunner/kanimal-SE](https://github.com/skairunner/kanimal-SE)：早期转换流程与格式兼容参考
+- [skairunner/kanimal-SE](https://github.com/skairunner/kanimal-SE)：核心 KAnim/SCML 转换命令
 - [romen-h/kanim-explorer](https://github.com/romen-h/kanim-explorer)：KAnim 预览和结构检查方向的参考
