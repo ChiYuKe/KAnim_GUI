@@ -7,7 +7,7 @@ $repositoryPrefix = $repositoryRoot + [IO.Path]::DirectorySeparatorChar
 $targets = @()
 $projectDirectories = @(
     'KAnimGui', 'KAnimGui.Application', 'KAnimGui.Core', 'KAnimGui.Infrastructure',
-    'KAnimGui.Mcp', 'KAnimGui.Tests', 'Studio', 'Studio.Tests'
+    'KAnimGui.Mcp', 'KAnimGui.Tests'
 )
 
 foreach ($name in $projectDirectories) {
@@ -31,11 +31,6 @@ foreach ($name in $projectDirectories) {
             }
         }
     }
-}
-
-$ui = Join-Path $repositoryRoot 'Studio/ui'
-if (Test-Path -LiteralPath $ui -PathType Container) {
-    $targets += Get-ChildItem -LiteralPath $ui -Directory -Force -Filter '.check-*'
 }
 
 $trackedFiles = @(& git -C $repositoryRoot ls-files)

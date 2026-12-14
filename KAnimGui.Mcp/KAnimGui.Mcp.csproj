@@ -21,11 +21,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <PackageReference Include="AssetsTools.NET.Texture" Version="3.0.6" />
-    <Compile Include="../Studio/CatalogMcp*.cs;../Studio/LocalOniCatalog.cs;../Studio/LocalOniWardrobeMetadata.cs" />
     <Using Include="System.Drawing" />
-    <Compile Include="../Studio/EditorScml.cs;../Studio/StudioStorage.cs;../Studio/AnimationFrameRenderer.cs;../Studio/AnimationTemplates.cs" />
-    <Content Include="../Studio/TemplateAssets/**/*" Link="TemplateAssets/%(RecursiveDir)%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="KAnimGui.Tests" />
   </ItemGroup>
 
